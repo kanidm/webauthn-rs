@@ -420,6 +420,8 @@ jobs:
             webauthn-rs-proto
 
       - name: "Test Chromium: webauthn-authenticator-rs"
+        env:
+          WASM_BINDGEN_USE_BROWSER: 1
         run: |
           wasm-pack test \
             --headless \
@@ -428,6 +430,8 @@ jobs:
             --features softtoken,softpasskey,ctap2,ctap2-management,vendor-solokey,vendor-yubikey
 
       - name: "Test Firefox: webauthn-authenticator-rs"
+        env:
+          WASM_BINDGEN_USE_BROWSER: 1
         run: |
           wasm-pack test \
             --headless \
@@ -438,7 +442,6 @@ jobs:
       - name: "Test NodeJS: webauthn-authenticator-rs"
         run: |
           wasm-pack test \
-            --headless \
             --node \
             webauthn-authenticator-rs \
             --features softtoken,softpasskey,ctap2,ctap2-management,vendor-solokey,vendor-yubikey
@@ -481,7 +484,6 @@ jobs:
             --target wasm32-wasip2 \
             --workspace \
             --exclude webauthn-authenticator-rs \
-            --exclude webauthn-rp-proxy \
             --exclude actix_tutorial \
             --exclude axum_tutorial \
             --exclude cable-tunnel-server-backend \
@@ -501,7 +503,6 @@ jobs:
             --release \
             --workspace \
             --exclude webauthn-authenticator-rs \
-            --exclude webauthn-rp-proxy \
             --exclude actix_tutorial \
             --exclude axum_tutorial \
             --exclude cable-tunnel-server-backend \
