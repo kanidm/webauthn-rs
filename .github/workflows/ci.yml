@@ -447,7 +447,7 @@ jobs:
 
       # Build as a regular library, because we should always have sources of
       # time and entropy on WASI.
-      - name: "Build: base64urlsafedata, sshkey-attest, webauthn-rs, webauthn-rs-core, webauthn-rs-proto"
+      - name: "Build: base64urlsafedata, sshkey-attest, webauthn-rs, webauthn-rs-core, webauthn-rs-device-catalog, webauthn-rs-proto"
         run: |
           cargo build \
             --target wasm32-wasip2 \
@@ -455,7 +455,15 @@ jobs:
             -p sshkey-attest \
             -p webauthn-rs \
             -p webauthn-rs-core \
+            -p webauthn-rs-device-catalog \
             -p webauthn-rs-proto
+
+      - name: "Build: webauthn-rp-proxy"
+        run: |
+          cargo build \
+            --target wasm32-wasip2 \
+            --release
+            -p webauthn-rp-proxy
 
       # WASI doesn't actually provide hardware-level access to authenticators,
       # so this probably isn't usable.
@@ -466,7 +474,7 @@ jobs:
             -p webauthn-authenticator-rs \
             --features softtoken,softpasskey,ctap2,ctap2-management,vendor-solokey,vendor-yubikey
 
-      - name: "Test: base64urlsafedata, sshkey-attest, webauthn-rs, webauthn-rs-core, webauthn-rs-proto"
+      - name: "Test: base64urlsafedata, sshkey-attest, webauthn-rs, webauthn-rs-core, webauthn-rs-device-catalog, webauthn-rs-proto"
         run: |
           cargo test \
             --target wasm32-wasip2 \
@@ -474,7 +482,19 @@ jobs:
             -p sshkey-attest \
             -p webauthn-rs \
             -p webauthn-rs-core \
+            -p webauthn-rs-device-catalog \
             -p webauthn-rs-proto
+
+      # webauthn-rp-proxy's integration tests are a native binary, because WASI can't spawn
+      # processes.
+      - name: "Test: webauthn-rp-proxy"
+        env:
+          WEBAUTHN_RP_PROXY: "./tests/run_wasmtime.sh"
+        run: |
+          cargo test \
+            -p webauthn-rp-proxy \
+            -- \
+            --no-capture
 
       - name: "Test: webauthn-authenticator-rs"
         run: |
