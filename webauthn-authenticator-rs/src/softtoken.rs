@@ -679,11 +679,7 @@ impl U2FToken for SoftToken {
 
         let cred = allowed_credentials
             .iter()
-            .filter_map(|ac| {
-                self.tokens
-                    .get(&ac.id)
-                    .map(|v| (ac.id.clone(), v.clone()))
-            })
+            .filter_map(|ac| self.tokens.get(&ac.id).map(|v| (ac.id.clone(), v.clone())))
             .take(1)
             .next();
 
