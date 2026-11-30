@@ -162,7 +162,7 @@ wasm-bindgen-test = "0.3.0"
 
 [[example]]
 name = "authenticate"
-required-features = ["ui-cli","tokio/rt-multi-thread"]
+required-features = ["ui-cli", "tokio/rt-multi-thread"]
 
 [[example]]
 name = "cable_domain"
@@ -170,11 +170,11 @@ required-features = ["cable"]
 
 [[example]]
 name = "cable_tunnel"
-required-features = ["cable", "ui-cli"]
+required-features = ["cable", "ui-cli", "tokio/rt-multi-thread"]
 
 [[example]]
 name = "conformance"
-required-features = ["nfc", "nfc_raw_transmit", "ui-cli"]
+required-features = ["nfc", "nfc_raw_transmit", "ui-cli", "tokio/rt-multi-thread"]
 
 [[example]]
 name = "softtoken"
