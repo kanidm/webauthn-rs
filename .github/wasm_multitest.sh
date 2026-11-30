@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # Run `wasm-pack test` for multiple crates.
 
 set -e

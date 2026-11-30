@@ -128,15 +128,6 @@ features = [
     "time",
 ]
 
-[workspace.target.'cfg(test)'.dependencies.tokio]
-features = ["test-util"]
-
-[workspace.target.'cfg(not(target_arch = "wasm32"))'.dependencies.tokio]
-features = [
-    "net",
-    "rt-multi-thread",
-]
-
 # Defines a size-optimized profile for the WASM bundle in release mode
 [profile.wasm-release]
 inherits = "release"
