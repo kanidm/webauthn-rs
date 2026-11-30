@@ -410,6 +410,15 @@ jobs:
             webauthn-rs-core \
             webauthn-rs-proto
 
+      - name: "Test NodeJS: base64urlsafedata, sshkey-attest, webauthn-rs, webauthn-rs-core, webauthn-rs-proto"
+        run: |
+          ./.github/wasm_multitest.sh --node \
+            base64urlsafedata \
+            sshkey-attest \
+            webauthn-rs \
+            webauthn-rs-core \
+            webauthn-rs-proto
+
       - name: "Test Chromium: webauthn-authenticator-rs"
         run: |
           wasm-pack test \
@@ -423,6 +432,14 @@ jobs:
           wasm-pack test \
             --headless \
             --firefox \
+            webauthn-authenticator-rs \
+            --features softtoken,softpasskey,ctap2,ctap2-management,vendor-solokey,vendor-yubikey
+
+      - name: "Test NodeJS: webauthn-authenticator-rs"
+        run: |
+          wasm-pack test \
+            --headless \
+            --node \
             webauthn-authenticator-rs \
             --features softtoken,softpasskey,ctap2,ctap2-management,vendor-solokey,vendor-yubikey
 
