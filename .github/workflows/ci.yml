@@ -381,6 +381,8 @@ jobs:
             -p webauthn-rs-proto \
             --tests
 
+      # Browsers don't actually provide hardware-level access to authenticators,
+      # so this probably isn't usable.
       - name: "Build tests: webauthn-authenticator-rs"
         run: |
           cargo build \
@@ -423,3 +425,60 @@ jobs:
             webauthn-authenticator-rs \
             --features softtoken,softpasskey,ctap2,ctap2-management,vendor-solokey,vendor-yubikey
 
+  # Testing server-side WASM
+  wasm-wasi:
+    name: WASI (wasmtime)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          targets: wasm32-wasip2
+      - uses: mozilla-actions/sccache-action@v0.0.10
+
+      - name: Install wasmtime
+        run: curl https://wasmtime.dev/install.sh -sSf | bash
+
+      - name: Add wasmtime to PATH
+        run: echo "$HOME/.wasmtime/bin" >> "$GITHUB_PATH"
+
+      # Build as a regular library, because we should always have sources of
+      # time and entropy on WASI.
+      - name: "Build: base64urlsafedata, sshkey-attest, webauthn-rs, webauthn-rs-core, webauthn-rs-proto"
+        run: |
+          cargo build \
+            --target wasm32-wasip2 \
+            -p base64urlsafedata \
+            -p sshkey-attest \
+            -p webauthn-rs \
+            -p webauthn-rs-core \
+            -p webauthn-rs-proto
+
+      # WASI doesn't actually provide hardware-level access to authenticators,
+      # so this probably isn't usable.
+      - name: "Build: webauthn-authenticator-rs"
+        run: |
+          cargo build \
+            --target wasm32-wasip2 \
+            -p webauthn-authenticator-rs \
+            --features softtoken,softpasskey,ctap2,ctap2-management,vendor-solokey,vendor-yubikey
+
+      - name: "Test: base64urlsafedata, sshkey-attest, webauthn-rs, webauthn-rs-core, webauthn-rs-proto"
+        run: |
+          cargo test \
+            --target wasm32-wasip2 \
+            -p base64urlsafedata \
+            -p sshkey-attest \
+            -p webauthn-rs \
+            -p webauthn-rs-core \
+            -p webauthn-rs-proto
+
+      - name: "Test: webauthn-authenticator-rs"
+        run: |
+          cargo test \
+            --target wasm32-wasip2 \
+            -p webauthn-authenticator-rs \
+            --features softtoken,softpasskey,ctap2,ctap2-management,vendor-solokey,vendor-yubikey
