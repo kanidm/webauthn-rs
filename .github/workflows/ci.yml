@@ -462,7 +462,7 @@ jobs:
         run: |
           cargo build \
             --target wasm32-wasip2 \
-            --release
+            --release \
             -p webauthn-rp-proxy
 
       # WASI doesn't actually provide hardware-level access to authenticators,
