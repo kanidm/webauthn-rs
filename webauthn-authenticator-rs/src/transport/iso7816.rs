@@ -298,8 +298,6 @@ mod tests {
 
     #[cfg(all(target_arch = "wasm32", any(target_os = "unknown", target_os = "none")))]
     use wasm_bindgen_test::*;
-    #[cfg(all(target_arch = "wasm32", any(target_os = "unknown", target_os = "none")))]
-    wasm_bindgen_test_configure!(run_in_browser);
 
     // Copy of crate::nfc::APPLET_DF, so that the tests don't require NFC.
     const APPLET_DF: [u8; 8] = [0xA0, 0x00, 0x00, 0x06, 0x47, 0x2F, 0x00, 0x01];
