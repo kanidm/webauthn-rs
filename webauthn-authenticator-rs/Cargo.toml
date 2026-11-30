@@ -53,7 +53,14 @@ ctap2-management = ["ctap2"]
 vendor-solokey = []
 # Support for YubiKey's vendor commands
 vendor-yubikey = []
-nfc = ["ctap2", "dep:pcsc"]
+
+nfc = [
+    "ctap2",
+    "dep:pcsc",
+    "dep:tokio",
+    "tokio/rt-multi-thread",
+]
+
 # TODO: allow running softpasskey without softtoken
 softpasskey = ["softtoken"]
 softtoken = ["ctap2"]
@@ -134,10 +141,6 @@ bluetooth-hci = { git = "https://github.com/micolous/bluetooth-hci.git", rev = "
 bardecoder = "=0.5.0"
 image = "0.24.9"
 
-[dev-dependencies.tokio]
-workspace = true
-features = ["rt-multi-thread"]
-
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 bluer = { version = "0.17.4", features = ["bluetoothd"] }
 
@@ -159,7 +162,7 @@ wasm-bindgen-test = "0.3.0"
 
 [[example]]
 name = "authenticate"
-required-features = ["ui-cli"]
+required-features = ["ui-cli","tokio/rt-multi-thread"]
 
 [[example]]
 name = "cable_domain"

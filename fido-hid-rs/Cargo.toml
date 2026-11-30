@@ -51,9 +51,11 @@ windows = { version = "0.41.0", features = [
 core-foundation = ">=0.10.0"
 libc = "0.2"
 mach2 = "0.6"
+tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 nix = { version = "0.30.1", features = ["ioctl", "poll", "signal"] }
 num-derive = { workspace = true }
 num-traits = "0.2"
+tokio = { workspace = true, features = ["rt-multi-thread"] }
 udev = "0.9.3"
