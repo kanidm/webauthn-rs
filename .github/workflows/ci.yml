@@ -368,8 +368,9 @@ jobs:
       - name: Install wasm-pack
         run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
 
-      # Building the tests as we don't want to unconditionally use sources of
-      # time and entropy for WASM+JS environments.
+      # For WASM browser targets, we build test targets rather than library targets. Library targets
+      # fail because we don't want to unconditionally adding sources of time and entropy. This only
+      # supports a subset of crates, because we need to add `#[wasm_bindgen_test]` everywhere.
       - name: "Build tests: base64urlsafedata, sshkey-attest, webauthn-rs, webauthn-rs-core, webauthn-rs-proto"
         run: |
           cargo build \
@@ -445,28 +446,8 @@ jobs:
       - name: Add wasmtime to PATH
         run: echo "$HOME/.wasmtime/bin" >> "$GITHUB_PATH"
 
-      # Build as a regular library, because we should always have sources of
-      # time and entropy on WASI.
-      - name: "Build: base64urlsafedata, sshkey-attest, webauthn-rs, webauthn-rs-core, webauthn-rs-device-catalog, webauthn-rs-proto"
-        run: |
-          cargo build \
-            --target wasm32-wasip2 \
-            -p base64urlsafedata \
-            -p sshkey-attest \
-            -p webauthn-rs \
-            -p webauthn-rs-core \
-            -p webauthn-rs-device-catalog \
-            -p webauthn-rs-proto
-
-      - name: "Build: webauthn-rp-proxy"
-        run: |
-          cargo build \
-            --target wasm32-wasip2 \
-            --release \
-            -p webauthn-rp-proxy
-
-      # WASI doesn't actually provide hardware-level access to authenticators,
-      # so this probably isn't usable.
+      # WASI does not provide hardware-level access to authenticators, so this probably isn't
+      # usable beyond `softtoken`.
       - name: "Build: webauthn-authenticator-rs"
         run: |
           cargo build \
@@ -474,20 +455,51 @@ jobs:
             -p webauthn-authenticator-rs \
             --features softtoken,softpasskey,ctap2,ctap2-management,vendor-solokey,vendor-yubikey
 
-      - name: "Test: base64urlsafedata, sshkey-attest, webauthn-rs, webauthn-rs-core, webauthn-rs-device-catalog, webauthn-rs-proto"
+      # WASI can use regular `#[test]` targets, and should always have sources of time and entropy,
+      # so we should aim to build (and test) by default. Excluded crates require direct hardware
+      # access (eg: USB), sockets or native crypto libraries.
+      - name: "Build: other supported (debug)"
         run: |
-          cargo test \
+          cargo build \
             --target wasm32-wasip2 \
-            -p base64urlsafedata \
-            -p sshkey-attest \
-            -p webauthn-rs \
-            -p webauthn-rs-core \
-            -p webauthn-rs-device-catalog \
-            -p webauthn-rs-proto
+            --workspace \
+            --exclude webauthn-authenticator-rs \
+            --exclude webauthn-rp-proxy \
+            --exclude actix_tutorial \
+            --exclude axum_tutorial \
+            --exclude cable-tunnel-server-backend \
+            --exclude cable-tunnel-server-common \
+            --exclude cable-tunnel-server-frontend \
+            --exclude fido-key-manager \
+            --exclude fido-hid-rs \
+            --exclude fido-mds-tool \
+            --exclude migration \
+            --exclude wasm_tutorial \
+            --exclude webauthn-rs-demo
+
+      - name: "Build: other supported (release)"
+        run: |
+          cargo build \
+            --target wasm32-wasip2 \
+            --release \
+            --workspace \
+            --exclude webauthn-authenticator-rs \
+            --exclude webauthn-rp-proxy \
+            --exclude actix_tutorial \
+            --exclude axum_tutorial \
+            --exclude cable-tunnel-server-backend \
+            --exclude cable-tunnel-server-common \
+            --exclude cable-tunnel-server-frontend \
+            --exclude fido-key-manager \
+            --exclude fido-hid-rs \
+            --exclude fido-mds-tool \
+            --exclude migration \
+            --exclude wasm_tutorial \
+            --exclude webauthn-rs-demo
 
       # webauthn-rp-proxy's integration tests are a native binary, because WASI can't spawn
       # processes.
-      - name: "Test: webauthn-rp-proxy"
+      - name: "Test: webauthn-rp-proxy (release)"
         env:
           WEBAUTHN_RP_PROXY: "./tests/run_wasmtime.sh"
         run: |
@@ -502,3 +514,42 @@ jobs:
             --target wasm32-wasip2 \
             -p webauthn-authenticator-rs \
             --features softtoken,softpasskey,ctap2,ctap2-management,vendor-solokey,vendor-yubikey
+
+      - name: "Test: all supported except webauthn-authenticator-rs and webauthn-rp-proxy (debug)"
+        run: |
+          cargo test \
+            --target wasm32-wasip2 \
+            --workspace \
+            --exclude webauthn-authenticator-rs \
+            --exclude webauthn-rp-proxy \
+            --exclude actix_tutorial \
+            --exclude axum_tutorial \
+            --exclude cable-tunnel-server-backend \
+            --exclude cable-tunnel-server-common \
+            --exclude cable-tunnel-server-frontend \
+            --exclude fido-key-manager \
+            --exclude fido-hid-rs \
+            --exclude fido-mds-tool \
+            --exclude migration \
+            --exclude wasm_tutorial \
+            --exclude webauthn-rs-demo
+
+      - name: "Test: all supported except webauthn-authenticator-rs and webauthn-rp-proxy (release)"
+        run: |
+          cargo test \
+            --target wasm32-wasip2 \
+            --release \
+            --workspace \
+            --exclude webauthn-authenticator-rs \
+            --exclude webauthn-rp-proxy \
+            --exclude actix_tutorial \
+            --exclude axum_tutorial \
+            --exclude cable-tunnel-server-backend \
+            --exclude cable-tunnel-server-common \
+            --exclude cable-tunnel-server-frontend \
+            --exclude fido-key-manager \
+            --exclude fido-hid-rs \
+            --exclude fido-mds-tool \
+            --exclude migration \
+            --exclude wasm_tutorial \
+            --exclude webauthn-rs-demo
