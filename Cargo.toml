@@ -99,15 +99,6 @@ tracing-subscriber = { version = "0.3", features = [
     "std",
     "fmt",
 ] }
-tokio = { version = "1.47.2", features = [
-    "sync",
-    "test-util",
-    "macros",
-    "net",
-    "rt-multi-thread",
-    "time",
-] }
-
 tokio-tungstenite = { version = "^0.28.0", features = ["native-tls"] }
 tracing = "^0.1.43"
 tracing-log = { version = "0.2.0" }
@@ -128,6 +119,14 @@ reqwest = { version = "0.12.25", default-features = false, features = [
 thiserror = "^1.0.69"
 tokio-native-tls = "^0.3.1"
 tokio-stream = { version = "0.1", features = ["sync"] }
+
+[workspace.dependencies.tokio]
+version = "1.47.2"
+features = [
+    "macros",
+    "sync",
+    "time",
+]
 
 # Defines a size-optimized profile for the WASM bundle in release mode
 [profile.wasm-release]

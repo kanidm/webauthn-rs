@@ -178,13 +178,13 @@ jobs:
 
       - name: "example: authenticate --help"
         run: |
-          cargo run -p webauthn-authenticator-rs --example authenticate --features ${{ matrix.features }},ui-cli -- --help
+          cargo run -p webauthn-authenticator-rs --example authenticate --features ${{ matrix.features }},ui-cli,tokio/rt-multi-thread -- --help
 
       # caBLE-specific examples.
       - name: "example: authenticate --help +qrcode (caBLE only)"
         if: contains(matrix.features, 'cable')
         run: |
-          cargo run -p webauthn-authenticator-rs --example authenticate --features ${{ matrix.features }},qrcode,ui-cli -- --help
+          cargo run -p webauthn-authenticator-rs --example authenticate --features ${{ matrix.features }},qrcode,ui-cli,tokio/rt-multi-thread -- --help
       - name: "example: cable_domain --help (caBLE only)"
         if: contains(matrix.features, 'cable')
         run: |
@@ -192,7 +192,7 @@ jobs:
       - name: "example: cable_tunnel --help (caBLE only)"
         if: contains(matrix.features, 'cable')
         run: |
-          cargo run -p webauthn-authenticator-rs --example cable_tunnel --features ${{ matrix.features }},ui-cli -- --help
+          cargo run -p webauthn-authenticator-rs --example cable_tunnel --features ${{ matrix.features }},ui-cli,tokio/rt-multi-thread -- --help
 
       # SoftToken-specific examples.
       - name: "example: softtoken --help (softtoken only)"
@@ -351,3 +351,223 @@ jobs:
             --features wasm \
             --no-default-features
 
+  # Testing WASM in browsers
+  wasm-js:
+    name: WASM + JS targets
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+      - uses: mozilla-actions/sccache-action@v0.0.10
+
+      - name: Install wasm-pack
+        run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+
+      # For WASM browser targets, we build test targets rather than library targets. Library targets
+      # fail because we don't want to unconditionally adding sources of time and entropy. This only
+      # supports a subset of crates, because we need to add `#[wasm_bindgen_test]` everywhere.
+      - name: "Build tests: base64urlsafedata, sshkey-attest, webauthn-rs, webauthn-rs-core, webauthn-rs-proto"
+        run: |
+          cargo build \
+            --target wasm32-unknown-unknown \
+            -p base64urlsafedata \
+            -p sshkey-attest \
+            -p webauthn-rs \
+            -p webauthn-rs-core \
+            -p webauthn-rs-proto \
+            --tests
+
+      # Browsers don't actually provide hardware-level access to authenticators,
+      # so this probably isn't usable.
+      - name: "Build tests: webauthn-authenticator-rs"
+        run: |
+          cargo build \
+            --target wasm32-unknown-unknown \
+            -p webauthn-authenticator-rs \
+            --features softtoken,softpasskey,ctap2,ctap2-management,vendor-solokey,vendor-yubikey \
+            --tests
+
+      - name: "Test Chromium: base64urlsafedata, sshkey-attest, webauthn-rs, webauthn-rs-core, webauthn-rs-proto"
+        run: |
+          ./.github/wasm_multitest.sh --chrome \
+            base64urlsafedata \
+            sshkey-attest \
+            webauthn-rs \
+            webauthn-rs-core \
+            webauthn-rs-proto
+
+      - name: "Test Firefox: base64urlsafedata, sshkey-attest, webauthn-rs, webauthn-rs-core, webauthn-rs-proto"
+        run: |
+          ./.github/wasm_multitest.sh --firefox \
+            base64urlsafedata \
+            sshkey-attest \
+            webauthn-rs \
+            webauthn-rs-core \
+            webauthn-rs-proto
+
+      - name: "Test NodeJS: base64urlsafedata, sshkey-attest, webauthn-rs, webauthn-rs-core, webauthn-rs-proto"
+        run: |
+          ./.github/wasm_multitest.sh --node \
+            base64urlsafedata \
+            sshkey-attest \
+            webauthn-rs \
+            webauthn-rs-core \
+            webauthn-rs-proto
+
+      - name: "Test Chromium: webauthn-authenticator-rs"
+        env:
+          WASM_BINDGEN_USE_BROWSER: 1
+        run: |
+          wasm-pack test \
+            --headless \
+            --chrome \
+            webauthn-authenticator-rs \
+            --features softtoken,softpasskey,ctap2,ctap2-management,vendor-solokey,vendor-yubikey
+
+      - name: "Test Firefox: webauthn-authenticator-rs"
+        env:
+          WASM_BINDGEN_USE_BROWSER: 1
+        run: |
+          wasm-pack test \
+            --headless \
+            --firefox \
+            webauthn-authenticator-rs \
+            --features softtoken,softpasskey,ctap2,ctap2-management,vendor-solokey,vendor-yubikey
+
+      - name: "Test NodeJS: webauthn-authenticator-rs"
+        run: |
+          wasm-pack test \
+            --node \
+            webauthn-authenticator-rs \
+            --features softtoken,softpasskey,ctap2,ctap2-management,vendor-solokey,vendor-yubikey
+
+  # Testing server-side WASM
+  wasm-wasi:
+    name: WASI (wasmtime)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          targets: wasm32-wasip2
+      - uses: mozilla-actions/sccache-action@v0.0.10
+
+      - name: Install wasmtime
+        run: curl https://wasmtime.dev/install.sh -sSf | bash
+
+      - name: Add wasmtime to PATH
+        run: echo "$HOME/.wasmtime/bin" >> "$GITHUB_PATH"
+
+      # WASI does not provide hardware-level access to authenticators, so this probably isn't
+      # usable beyond `softtoken`.
+      - name: "Build: webauthn-authenticator-rs"
+        run: |
+          cargo build \
+            --target wasm32-wasip2 \
+            -p webauthn-authenticator-rs \
+            --features softtoken,softpasskey,ctap2,ctap2-management,vendor-solokey,vendor-yubikey
+
+      # WASI can use regular `#[test]` targets, and should always have sources of time and entropy,
+      # so we should aim to build (and test) by default. Excluded crates require direct hardware
+      # access (eg: USB), sockets or native crypto libraries.
+      - name: "Build: other supported (debug)"
+        run: |
+          cargo build \
+            --target wasm32-wasip2 \
+            --workspace \
+            --exclude webauthn-authenticator-rs \
+            --exclude actix_tutorial \
+            --exclude axum_tutorial \
+            --exclude cable-tunnel-server-backend \
+            --exclude cable-tunnel-server-common \
+            --exclude cable-tunnel-server-frontend \
+            --exclude fido-key-manager \
+            --exclude fido-hid-rs \
+            --exclude fido-mds-tool \
+            --exclude migration \
+            --exclude wasm_tutorial \
+            --exclude webauthn-rs-demo
+
+      - name: "Build: other supported (release)"
+        run: |
+          cargo build \
+            --target wasm32-wasip2 \
+            --release \
+            --workspace \
+            --exclude webauthn-authenticator-rs \
+            --exclude actix_tutorial \
+            --exclude axum_tutorial \
+            --exclude cable-tunnel-server-backend \
+            --exclude cable-tunnel-server-common \
+            --exclude cable-tunnel-server-frontend \
+            --exclude fido-key-manager \
+            --exclude fido-hid-rs \
+            --exclude fido-mds-tool \
+            --exclude migration \
+            --exclude wasm_tutorial \
+            --exclude webauthn-rs-demo
+
+      # webauthn-rp-proxy's integration tests are a native binary, because WASI can't spawn
+      # processes.
+      - name: "Test: webauthn-rp-proxy (release)"
+        env:
+          WEBAUTHN_RP_PROXY: "./tests/run_wasmtime.sh"
+        run: |
+          cargo test \
+            -p webauthn-rp-proxy \
+            -- \
+            --no-capture
+
+      - name: "Test: webauthn-authenticator-rs"
+        run: |
+          cargo test \
+            --target wasm32-wasip2 \
+            -p webauthn-authenticator-rs \
+            --features softtoken,softpasskey,ctap2,ctap2-management,vendor-solokey,vendor-yubikey
+
+      - name: "Test: all supported except webauthn-authenticator-rs and webauthn-rp-proxy (debug)"
+        run: |
+          cargo test \
+            --target wasm32-wasip2 \
+            --workspace \
+            --exclude webauthn-authenticator-rs \
+            --exclude webauthn-rp-proxy \
+            --exclude actix_tutorial \
+            --exclude axum_tutorial \
+            --exclude cable-tunnel-server-backend \
+            --exclude cable-tunnel-server-common \
+            --exclude cable-tunnel-server-frontend \
+            --exclude fido-key-manager \
+            --exclude fido-hid-rs \
+            --exclude fido-mds-tool \
+            --exclude migration \
+            --exclude wasm_tutorial \
+            --exclude webauthn-rs-demo
+
+      - name: "Test: all supported except webauthn-authenticator-rs and webauthn-rp-proxy (release)"
+        run: |
+          cargo test \
+            --target wasm32-wasip2 \
+            --release \
+            --workspace \
+            --exclude webauthn-authenticator-rs \
+            --exclude webauthn-rp-proxy \
+            --exclude actix_tutorial \
+            --exclude axum_tutorial \
+            --exclude cable-tunnel-server-backend \
+            --exclude cable-tunnel-server-common \
+            --exclude cable-tunnel-server-frontend \
+            --exclude fido-key-manager \
+            --exclude fido-hid-rs \
+            --exclude fido-mds-tool \
+            --exclude migration \
+            --exclude wasm_tutorial \
+            --exclude webauthn-rs-demo
