@@ -232,7 +232,6 @@ jobs:
             --all \
             --exclude fido-key-manager \
             --exclude webauthn-rs-demo \
-            --exclude windows-future \
             --no-deps \
             --document-private-items
         env:
