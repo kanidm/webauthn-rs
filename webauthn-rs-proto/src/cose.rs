@@ -31,6 +31,15 @@ pub enum COSEAlgorithm {
     PS512 = -39,
     /// Identifies this key as EdDSA (likely curve ed25519)
     EDDSA = -8,
+    /// Identifies this key as ML-DSA-44 (FIPS 204), an AKP key as defined by
+    /// [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964).
+    ML_DSA_44 = -48,
+    /// Identifies this key as ML-DSA-65 (FIPS 204), an AKP key as defined by
+    /// [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964).
+    ML_DSA_65 = -49,
+    /// Identifies this key as ML-DSA-87 (FIPS 204), an AKP key as defined by
+    /// [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964).
+    ML_DSA_87 = -50,
     /// Identifies this as an INSECURE RS1 aka RSASSA-PKCS1-v1_5 using SHA-1. This is not
     /// used by validators, but can exist in some windows hello tpm's
     INSECURE_RS1 = -65535,
@@ -57,6 +66,18 @@ impl COSEAlgorithm {
         ]
     }
 
+    /// Return the set of post-quantum (ML-DSA, FIPS 204) algorithms. These are not part of
+    /// [`COSEAlgorithm::secure_algs`]: a site opts in by listing them, ahead of the classical
+    /// algorithms, in its credential algorithms. Authenticators that do not support them fall
+    /// back to the next algorithm in the list.
+    pub fn post_quantum_algs() -> Vec<Self> {
+        vec![
+            COSEAlgorithm::ML_DSA_65,
+            COSEAlgorithm::ML_DSA_44,
+            COSEAlgorithm::ML_DSA_87,
+        ]
+    }
+
     /// Return the set of all possible algorithms that may exist as a COSEAlgorithm
     pub fn all_possible_algs() -> Vec<Self> {
         vec![
@@ -71,6 +92,9 @@ impl COSEAlgorithm {
             // Both ES256 / EDDSA are potentially reduced in security.
             COSEAlgorithm::ES256,
             COSEAlgorithm::EDDSA,
+            COSEAlgorithm::ML_DSA_44,
+            COSEAlgorithm::ML_DSA_65,
+            COSEAlgorithm::ML_DSA_87,
             COSEAlgorithm::INSECURE_RS1,
         ]
     }
@@ -91,6 +115,9 @@ impl TryFrom<i32> for COSEAlgorithm {
             -38 => Ok(COSEAlgorithm::PS384),
             -39 => Ok(COSEAlgorithm::PS512),
             -8 => Ok(COSEAlgorithm::EDDSA),
+            -48 => Ok(COSEAlgorithm::ML_DSA_44),
+            -49 => Ok(COSEAlgorithm::ML_DSA_65),
+            -50 => Ok(COSEAlgorithm::ML_DSA_87),
             -65535 => Ok(COSEAlgorithm::INSECURE_RS1),
             _ => Err(()),
         }

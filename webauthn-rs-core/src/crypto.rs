@@ -22,6 +22,10 @@ use crypto_glue::{
     traits::{Digest, OwnedToRef, Verifier},
     x509::{self, Certificate, GeneralName, ObjectIdentifier, OtherName, SubjectAltName},
 };
+use ml_dsa::{
+    EncodedVerifyingKey as MlDsaEncodedVerifyingKey, MlDsa44, MlDsa65, MlDsa87, MlDsaParams,
+    Signature as MlDsaSignature, VerifyingKey as MlDsaVerifyingKey,
+};
 
 /// Validate an x509 signature is valid for the supplied data
 pub fn verify_signature(
@@ -329,6 +333,30 @@ impl TryFrom<&serde_cbor_2::Value> for COSEKey {
             cose_key.validate()?;
             // return it
             Ok(cose_key)
+        } else if key_type == (COSEKeyTypeId::AKP as i128)
+            && matches!(
+                type_,
+                COSEAlgorithm::ML_DSA_44 | COSEAlgorithm::ML_DSA_65 | COSEAlgorithm::ML_DSA_87
+            )
+        {
+            // https://www.rfc-editor.org/rfc/rfc9964#section-3
+            // An AKP key is kty (1) = 7, alg (3) and pub (-1), the public key as encoded by
+            // pkEncode of FIPS 204. Its size is fixed by the algorithm (1312, 1952 or 2592 bytes),
+            // which validate() checks while decoding it.
+            let pub_value = m
+                .get(&serde_cbor_2::Value::Integer(-1))
+                .ok_or(WebauthnError::COSEKeyInvalidCBORValue)?;
+            let public_key = cbor_try_bytes!(pub_value)?;
+
+            let cose_key = COSEKey {
+                type_,
+                key: COSEKeyType::AKP(COSEAKPKey {
+                    public_key: public_key.to_vec(),
+                }),
+            };
+
+            cose_key.validate()?;
+            Ok(cose_key)
         } else {
             debug!(?key_type, ?type_, "WebauthnError::COSEKeyInvalidType");
             Err(WebauthnError::COSEKeyInvalidType)
@@ -415,6 +443,9 @@ impl TryFrom<(COSEAlgorithm, &Certificate)> for COSEKey {
             | COSEAlgorithm::PS384
             | COSEAlgorithm::PS512
             | COSEAlgorithm::EDDSA
+            | COSEAlgorithm::ML_DSA_44
+            | COSEAlgorithm::ML_DSA_65
+            | COSEAlgorithm::ML_DSA_87
             | COSEAlgorithm::PinUvProtocol
             | COSEAlgorithm::INSECURE_RS1 => {
                 error!(
@@ -434,8 +465,34 @@ enum COSEKeyPublic {
     EcdsaP384(EcdsaP384PublicKey),
     EcdsaP521(EcdsaP521PublicKey),
     RsaS256(RS256PublicKey),
+    MlDsa44(Box<MlDsaVerifyingKey<MlDsa44>>),
+    MlDsa65(Box<MlDsaVerifyingKey<MlDsa65>>),
+    MlDsa87(Box<MlDsaVerifyingKey<MlDsa87>>),
     // Ed25519(),
     // Ed448(),
+}
+
+/// Decode an ML-DSA public key (pkDecode of FIPS 204). The encoded size is fixed per parameter
+/// set, so a key of any other length is rejected.
+fn ml_dsa_public_key<P: MlDsaParams>(
+    public_key: &[u8],
+) -> Result<Box<MlDsaVerifyingKey<P>>, WebauthnError> {
+    let encoded = MlDsaEncodedVerifyingKey::<P>::try_from(public_key)
+        .map_err(|_| WebauthnError::COSEKeyAKPInvalid)?;
+    Ok(Box::new(MlDsaVerifyingKey::<P>::decode(&encoded)))
+}
+
+/// Verify a pure ML-DSA signature (Algorithm 3 of FIPS 204).
+fn ml_dsa_verify<P: MlDsaParams>(
+    public_key: &MlDsaVerifyingKey<P>,
+    signature: &[u8],
+    verification_data: &[u8],
+) -> Result<bool, WebauthnError> {
+    let signature =
+        MlDsaSignature::<P>::try_from(signature).map_err(|_| WebauthnError::SignatureInvalid)?;
+    // https://www.rfc-editor.org/rfc/rfc9964#section-5
+    // "The ctx parameter MUST be the empty string for ML-DSA-44, ML-DSA-65, and ML-DSA-87."
+    Ok(public_key.verify_with_context(verification_data, &[], &signature))
 }
 
 impl COSEKey {
@@ -510,6 +567,21 @@ impl COSEKey {
                 */
                 Err(WebauthnError::SshPublicKeyEDUnsupported)
             }
+            COSEKeyType::AKP(akp) => match self.type_ {
+                COSEAlgorithm::ML_DSA_44 => {
+                    ml_dsa_public_key::<MlDsa44>(&akp.public_key).map(COSEKeyPublic::MlDsa44)
+                }
+                COSEAlgorithm::ML_DSA_65 => {
+                    ml_dsa_public_key::<MlDsa65>(&akp.public_key).map(COSEKeyPublic::MlDsa65)
+                }
+                COSEAlgorithm::ML_DSA_87 => {
+                    ml_dsa_public_key::<MlDsa87>(&akp.public_key).map(COSEKeyPublic::MlDsa87)
+                }
+                _ => {
+                    debug!(type_ = ?self.type_, "AKP key with a non ML-DSA algorithm");
+                    Err(WebauthnError::COSEKeyInvalidType)
+                }
+            },
         }
     }
 
@@ -551,6 +623,15 @@ impl COSEKey {
                     .map_err(|_err| WebauthnError::SignatureInvalid)?;
                 let verifier = RS256VerifyingKey::new(pub_key);
                 Ok(verifier.verify(verification_data, &signature).is_ok())
+            }
+            COSEKeyPublic::MlDsa44(pub_key) => {
+                ml_dsa_verify(&pub_key, signature, verification_data)
+            }
+            COSEKeyPublic::MlDsa65(pub_key) => {
+                ml_dsa_verify(&pub_key, signature, verification_data)
+            }
+            COSEKeyPublic::MlDsa87(pub_key) => {
+                ml_dsa_verify(&pub_key, signature, verification_data)
             }
         }
     }
@@ -728,4 +809,147 @@ mod tests {
         }
     }
     */
+}
+
+#[cfg(test)]
+mod ml_dsa_tests {
+    #![allow(clippy::panic)]
+    use super::*;
+    use ml_dsa::signature::{Keypair, Signer};
+    use ml_dsa::{Seed, SigningKey};
+    use serde_cbor_2::Value;
+    use std::collections::BTreeMap;
+
+    /// The COSE_Key of an AKP public key as an authenticator emits it (RFC 9964 section 3):
+    /// kty (1) = 7, alg (3), pub (-1).
+    fn akp_cbor(alg: i128, public_key: Vec<u8>) -> Value {
+        let mut m = BTreeMap::new();
+        m.insert(Value::Integer(1), Value::Integer(7));
+        m.insert(Value::Integer(3), Value::Integer(alg));
+        m.insert(Value::Integer(-1), Value::Bytes(public_key));
+        Value::Map(m)
+    }
+
+    fn keypair<P: MlDsaParams>(seed: u8) -> (SigningKey<P>, Vec<u8>) {
+        let sk = SigningKey::<P>::from_seed(&Seed::from([seed; 32]));
+        let public_key = sk.verifying_key().encode().to_vec();
+        (sk, public_key)
+    }
+
+    fn sign_and_verify<P: MlDsaParams>(
+        alg: COSEAlgorithm,
+        alg_id: i128,
+        pk_len: usize,
+        sig_len: usize,
+    ) {
+        let (sk, public_key) = keypair::<P>(7);
+        assert_eq!(public_key.len(), pk_len);
+        let key = COSEKey::try_from(&akp_cbor(alg_id, public_key)).unwrap();
+        assert_eq!(key.type_, alg);
+        assert!(matches!(key.key, COSEKeyType::AKP(_)));
+
+        // authenticatorData || clientDataHash, as WebAuthn signs it
+        let data = b"authenticator-data-and-client-data-hash";
+        let signature = sk.sign(data).encode().to_vec();
+        assert_eq!(signature.len(), sig_len);
+        assert!(key.verify_signature(&signature, data).unwrap());
+
+        // a different message, and a signature from another key, must not verify
+        assert!(!key
+            .verify_signature(&signature, b"another message")
+            .unwrap());
+        let (other, _) = keypair::<P>(8);
+        let other_signature = other.sign(data).encode().to_vec();
+        assert!(!key.verify_signature(&other_signature, data).unwrap());
+
+        // a truncated signature is not an ML-DSA signature at all
+        assert!(matches!(
+            key.verify_signature(&signature[..sig_len - 1], data),
+            Err(WebauthnError::SignatureInvalid)
+        ));
+    }
+
+    #[test]
+    fn ml_dsa_44_sign_and_verify() {
+        sign_and_verify::<MlDsa44>(COSEAlgorithm::ML_DSA_44, -48, 1312, 2420);
+    }
+
+    #[test]
+    fn ml_dsa_65_sign_and_verify() {
+        sign_and_verify::<MlDsa65>(COSEAlgorithm::ML_DSA_65, -49, 1952, 3309);
+    }
+
+    #[test]
+    fn ml_dsa_87_sign_and_verify() {
+        sign_and_verify::<MlDsa87>(COSEAlgorithm::ML_DSA_87, -50, 2592, 4627);
+    }
+
+    #[test]
+    fn ml_dsa_public_key_size_must_match_the_algorithm() {
+        // an ML-DSA-65 key labelled as ML-DSA-44
+        let (_, public_key) = keypair::<MlDsa65>(7);
+        assert!(matches!(
+            COSEKey::try_from(&akp_cbor(-48, public_key.clone())),
+            Err(WebauthnError::COSEKeyAKPInvalid)
+        ));
+        // one byte short
+        assert!(matches!(
+            COSEKey::try_from(&akp_cbor(-49, public_key[..public_key.len() - 1].to_vec())),
+            Err(WebauthnError::COSEKeyAKPInvalid)
+        ));
+    }
+
+    #[test]
+    fn ml_dsa_requires_the_akp_key_type_and_the_pub_parameter() {
+        let (_, public_key) = keypair::<MlDsa44>(7);
+        // kty OKP (1) with an ML-DSA algorithm
+        let mut m = BTreeMap::new();
+        m.insert(Value::Integer(1), Value::Integer(1));
+        m.insert(Value::Integer(3), Value::Integer(-48));
+        m.insert(Value::Integer(-1), Value::Bytes(public_key));
+        assert!(matches!(
+            COSEKey::try_from(&Value::Map(m)),
+            Err(WebauthnError::COSEKeyInvalidType)
+        ));
+        // AKP with a classical algorithm
+        assert!(matches!(
+            COSEKey::try_from(&akp_cbor(-7, vec![0; 1312])),
+            Err(WebauthnError::COSEKeyInvalidType)
+        ));
+        // AKP without pub
+        let mut m = BTreeMap::new();
+        m.insert(Value::Integer(1), Value::Integer(7));
+        m.insert(Value::Integer(3), Value::Integer(-48));
+        assert!(matches!(
+            COSEKey::try_from(&Value::Map(m)),
+            Err(WebauthnError::COSEKeyInvalidCBORValue)
+        ));
+    }
+
+    #[test]
+    fn ml_dsa_cose_key_serde_round_trip() {
+        let (_, public_key) = keypair::<MlDsa44>(7);
+        let key = COSEKey::try_from(&akp_cbor(-48, public_key)).unwrap();
+        let json = serde_json::to_string(&key).unwrap();
+        let back: COSEKey = serde_json::from_str(&json).unwrap();
+        assert_eq!(key, back);
+        let cbor = serde_cbor_2::to_vec(&key).unwrap();
+        let back: COSEKey = serde_cbor_2::from_slice(&cbor).unwrap();
+        assert_eq!(key, back);
+    }
+
+    #[test]
+    fn ml_dsa_algorithm_ids() {
+        for (id, alg) in [
+            (-48i32, COSEAlgorithm::ML_DSA_44),
+            (-49, COSEAlgorithm::ML_DSA_65),
+            (-50, COSEAlgorithm::ML_DSA_87),
+        ] {
+            assert_eq!(COSEAlgorithm::try_from(id), Ok(alg));
+            assert!(COSEAlgorithm::all_possible_algs().contains(&alg));
+            assert!(COSEAlgorithm::post_quantum_algs().contains(&alg));
+            // opt-in: the default set does not change
+            assert!(!COSEAlgorithm::secure_algs().contains(&alg));
+        }
+    }
 }

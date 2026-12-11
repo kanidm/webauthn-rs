@@ -195,6 +195,9 @@ pub enum WebauthnError {
     #[error("The COSEKey contains invalid EDDSA X coordinate data")]
     COSEKeyEDDSAXInvalid,
 
+    #[error("The COSEKey contains an invalid AKP (ML-DSA) public key")]
+    COSEKeyAKPInvalid,
+
     #[error("The COSEKey uses a curve that is not supported by this implementation")]
     COSEKeyEDDSAInvalidCurve,
 

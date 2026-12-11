@@ -616,6 +616,9 @@ async fn main() {
                             println!("  RSA modulus: {}", hex::encode(&rsa.n));
                             println!("    Exponent: {}", hex::encode(rsa.e));
                         }
+                        COSEKeyType::AKP(akp) => {
+                            println!("  Algorithm key pair: {}", hex::encode(&akp.public_key));
+                        }
                     }
                 }
                 if let Some(policy) = &cred.cred_protect {

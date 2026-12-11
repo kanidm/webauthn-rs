@@ -216,6 +216,19 @@ pub struct COSEOKPKey {
     pub x: Vec<u8>,
 }
 
+/// A COSE Algorithm Key Pair (AKP) public key, as defined by
+/// [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964). The algorithm (ML-DSA-44, ML-DSA-65 or
+/// ML-DSA-87) is carried by [`COSEKey::type_`].
+/// You will likely never need to interact with this value, as it is part of the Credential
+/// API.
+#[serde_as]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct COSEAKPKey {
+    /// The encoded public key (`pub`, label -1): pkEncode of FIPS 204 for ML-DSA.
+    #[serde_as(as = "PickFirst<(IfIsHumanReadable<Base64<UrlSafe, Unpadded>>, _)>")]
+    pub public_key: Vec<u8>,
+}
+
 /// A COSE RSA PublicKey. This is a provided credential from a registered
 /// authenticator.
 /// You will likely never need to interact with this value, as it is part of the Credential
@@ -252,6 +265,8 @@ pub enum COSEKeyType {
     // EC_Reserved, // should always be invalid.
     /// Identifies this as an RSA key
     RSA(COSERSAKey),
+    /// Identifies this as an Algorithm Key Pair (RFC 9964), such as an ML-DSA key
+    AKP(COSEAKPKey),
 }
 
 /// The numeric if of the COSEKeyType used in the CBOR fields.
@@ -269,6 +284,8 @@ pub enum COSEKeyTypeId {
     EC_RSA = 3,
     /// Symmetric
     EC_Symmetric = 4,
+    /// Algorithm Key Pair (RFC 9964)
+    AKP = 7,
 }
 
 /// A COSE Key as provided by the Authenticator. You should never need
