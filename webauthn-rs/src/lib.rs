@@ -546,15 +546,13 @@ impl Webauthn {
                 // Since this may contain PII, we want to enforce this. We also
                 // want the device to strictly enforce its UV state.
                 credential_protection_policy: CredentialProtectionPolicy::UserVerificationRequired,
-                // If set to true, causes many authenticators to shit the bed. We have to just hope
-                // and pray instead. This is because many device classes when they see this extension
-                // and can't satisfy it, they fail the operation instead.
+                // If this is set to `true`, the operation will fail when the authenticator, browser
+                // and/or platform doesn't support credProtect.
+                // We'd like to set this to true, Apple.
                 enforce_credential_protection_policy: Some(false),
             }),
-            uvm: Some(true),
             cred_props: Some(true),
-            min_pin_length: None,
-            hmac_create_secret: None,
+            ..Default::default()
         });
 
         let builder = self
@@ -608,10 +606,8 @@ impl Webauthn {
         let extensions = Some(RequestRegistrationExtensions {
             // Android doesn't support cred protect.
             cred_protect: None,
-            uvm: Some(true),
             cred_props: Some(true),
-            min_pin_length: None,
-            hmac_create_secret: None,
+            ..Default::default()
         });
 
         let builder = self
@@ -870,10 +866,8 @@ impl Webauthn {
 
         let extensions = Some(RequestRegistrationExtensions {
             cred_protect,
-            uvm: Some(true),
             cred_props: Some(true),
-            min_pin_length: None,
-            hmac_create_secret: None,
+            ..Default::default()
         });
 
         let policy = if self.user_presence_only_security_keys {
@@ -958,7 +952,6 @@ impl Webauthn {
         &self,
         creds: &[SecurityKey],
     ) -> WebauthnResult<(RequestChallengeResponse, SecurityKeyAuthentication)> {
-        let extensions = None;
         let creds = creds.iter().map(|sk| sk.cred.clone()).collect();
         let allow_backup_eligible_upgrade = false;
 
@@ -974,7 +967,6 @@ impl Webauthn {
             .new_challenge_authenticate_builder(creds, policy)
             .map(|builder| {
                 builder
-                    .extensions(extensions)
                     .allow_backup_eligible_upgrade(allow_backup_eligible_upgrade)
                     .hints(hints)
             })
@@ -1162,12 +1154,8 @@ impl Webauthn {
                 // only viable on FIDO2/CTAP2 creds that actually support this.
                 enforce_credential_protection_policy: Some(true),
             }),
-            // https://www.w3.org/TR/webauthn-2/#sctn-uvm-extension
-            uvm: Some(true),
             cred_props: Some(true),
-            // https://fidoalliance.org/specs/fido-v2.1-rd-20210309/fido-client-to-authenticator-protocol-v2.1-rd-20210309.html#sctn-minpinlength-extension
-            min_pin_length: Some(true),
-            hmac_create_secret: Some(true),
+            ..Default::default()
         });
 
         let builder = self
@@ -1253,13 +1241,6 @@ impl Webauthn {
         creds: &[AttestedPasskey],
     ) -> WebauthnResult<(RequestChallengeResponse, AttestedPasskeyAuthentication)> {
         let creds = creds.iter().map(|sk| sk.cred.clone()).collect();
-
-        let extensions = Some(RequestAuthenticationExtensions {
-            appid: None,
-            uvm: Some(true),
-            hmac_get_secret: None,
-        });
-
         let policy = Some(UserVerificationPolicy::Required);
         let allow_backup_eligible_upgrade = false;
 
@@ -1272,7 +1253,6 @@ impl Webauthn {
             .new_challenge_authenticate_builder(creds, policy)
             .map(|builder| {
                 builder
-                    .extensions(extensions)
                     .allow_backup_eligible_upgrade(allow_backup_eligible_upgrade)
                     .hints(hints)
             })
@@ -1321,11 +1301,6 @@ impl Webauthn {
         &self,
     ) -> WebauthnResult<(RequestChallengeResponse, DiscoverableAuthentication)> {
         let policy = Some(UserVerificationPolicy::Required);
-        let extensions = Some(RequestAuthenticationExtensions {
-            appid: None,
-            uvm: Some(true),
-            hmac_get_secret: None,
-        });
         let allow_backup_eligible_upgrade = false;
         let hints = None;
 
@@ -1333,7 +1308,6 @@ impl Webauthn {
             .new_challenge_authenticate_builder(Vec::with_capacity(0), policy)
             .map(|builder| {
                 builder
-                    .extensions(extensions)
                     .allow_backup_eligible_upgrade(allow_backup_eligible_upgrade)
                     .hints(hints)
             })
@@ -1470,12 +1444,8 @@ impl Webauthn {
                 // only viable on FIDO2/CTAP2 creds that actually support this.
                 enforce_credential_protection_policy: Some(true),
             }),
-            // https://www.w3.org/TR/webauthn-2/#sctn-uvm-extension
-            uvm: Some(true),
             cred_props: Some(true),
-            // https://fidoalliance.org/specs/fido-v2.1-rd-20210309/fido-client-to-authenticator-protocol-v2.1-rd-20210309.html#sctn-minpinlength-extension
-            min_pin_length: Some(true),
-            hmac_create_secret: Some(true),
+            ..Default::default()
         });
 
         let builder = self
@@ -1546,12 +1516,6 @@ impl Webauthn {
         creds: &[AttestedResidentKey],
     ) -> WebauthnResult<(RequestChallengeResponse, AttestedResidentKeyAuthentication)> {
         let creds = creds.iter().map(|sk| sk.cred.clone()).collect();
-        let extensions = Some(RequestAuthenticationExtensions {
-            appid: None,
-            uvm: Some(true),
-            hmac_get_secret: None,
-        });
-
         let policy = Some(UserVerificationPolicy::Required);
         let allow_backup_eligible_upgrade = false;
 
@@ -1564,7 +1528,6 @@ impl Webauthn {
             .new_challenge_authenticate_builder(creds, policy)
             .map(|builder| {
                 builder
-                    .extensions(extensions)
                     .allow_backup_eligible_upgrade(allow_backup_eligible_upgrade)
                     .hints(hints)
             })
