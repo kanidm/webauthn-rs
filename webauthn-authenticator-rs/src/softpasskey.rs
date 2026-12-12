@@ -19,10 +19,11 @@ use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::iter;
 use webauthn_rs_proto::{
-    AllowCredentials, AuthenticationExtensionsClientOutputs, AuthenticatorAssertionResponseRaw,
+    AuthenticationExtensionsClientOutputs, AuthenticatorAssertionResponseRaw,
     AuthenticatorAttachment, AuthenticatorAttestationResponseRaw, PublicKeyCredential,
-    PublicKeyCredentialCreationOptions, PublicKeyCredentialRequestOptions,
-    RegisterPublicKeyCredential, RegistrationExtensionsClientOutputs, UserVerificationPolicy,
+    PublicKeyCredentialCreationOptions, PublicKeyCredentialDescriptor,
+    PublicKeyCredentialRequestOptions, RegisterPublicKeyCredential,
+    RegistrationExtensionsClientOutputs, UserVerificationPolicy,
 };
 
 pub struct SoftPasskey {
@@ -430,7 +431,7 @@ pub trait U2FToken {
         // timeout from options
         timeout_ms: u64,
         // list of creds
-        allowed_credentials: &[AllowCredentials],
+        allowed_credentials: &[PublicKeyCredentialDescriptor],
         user_verification: bool,
     ) -> Result<U2FSignData, WebauthnCError>;
 }
@@ -445,7 +446,7 @@ impl U2FToken for SoftPasskey {
         // timeout from options
         _timeout_ms: u64,
         // list of creds
-        allowed_credentials: &[AllowCredentials],
+        allowed_credentials: &[PublicKeyCredentialDescriptor],
         user_verification: bool,
     ) -> Result<U2FSignData, WebauthnCError> {
         if user_verification && !self.falsify_uv {
