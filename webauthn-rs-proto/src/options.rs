@@ -271,8 +271,44 @@ pub struct PublicKeyCredentialDescriptor {
     /// The credential id.
     #[serde_as(as = "IfIsHumanReadable<Base64<UrlSafe, Unpadded>>")]
     pub id: Vec<u8>,
-    /// The allowed transports for this credential. Note this is a hint, and is NOT
-    /// enforced.
+
+    /// A hint to how the client might communicate with the authenticator that holds this
+    /// credential. *Some platforms treat this hint as a hard requirement, and this may lead to
+    /// surprising behaviour.*
+    ///
+    /// If this is set based on [the transports reported at registration time][2], and that
+    /// information is inaccurate (either at the time, or has changed), this may lead to undesired
+    /// behaviours.
+    ///
+    /// *For an authenticaton ceremony,* when all [`allow_credentials`][0] set `transports` to a
+    /// non-empty value, some platforms will only activate transports that appear in the set of all
+    /// `transports`, or only allow use of a credential if it appears on that transport (ie: more
+    /// than just "a hint").
+    ///
+    /// *For a registration ceremony,* entries in [`exclude_credentials`][1]
+    /// [_may_ be ignored by a client][5] when the authenticator is not connected over that
+    /// transport. This may inadvertently result in enrolling multiple credentials for a user to
+    /// the same authenticator if it was first registered over a different transport.
+    ///
+    /// For example, a USB + NFC security key which is enrolled using USB may [be reported][2] as
+    /// *only* supporting USB. If the security key is then used over NFC, setting this value:
+    ///
+    /// * in an authentication ceremony *may* prevent it from being used.
+    /// * in a registration ceremony *may* result in inadvertent duplicate enrollments.
+    ///
+    /// As a result, this should *only* be set when there is a high degree of confidence in the
+    /// transport(s) reported at registration time, which is generally only the case for the
+    /// [internal][3] and [hybrid][4] transports. Platform authenticators tend to ignore this hint
+    /// anyway, so isn't a lot of value in setting this.
+    ///
+    /// Reference: <https://www.w3.org/TR/webauthn/#dictdef-publickeycredentialdescriptor>
+    ///
+    /// [0]: crate::PublicKeyCredentialRequestOptions::allow_credentials
+    /// [1]: crate::PublicKeyCredentialCreationOptions::exclude_credentials
+    /// [2]: crate::AuthenticatorAttestationResponseRaw::transports
+    /// [3]: crate::AuthenticatorTransport::Internal
+    /// [4]: crate::AuthenticatorTransport::Hybrid
+    /// [5]: https://www.w3.org/TR/webauthn-3/#sctn-createCredential:~:text=If%20C%2Etransports%20is%20not%20empty%2C%20and%20authenticator%20is%20connected%20over%20a%20transport%20not%20mentioned%20in%20C%2Etransports%2C%20the%20client%20MAY%20continue%2E
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transports: Option<Vec<AuthenticatorTransport>>,
 }
@@ -353,20 +389,8 @@ pub struct AuthenticatorSelectionCriteria {
 }
 
 /// A descriptor of a credential that can be used.
-#[serde_as]
-#[derive(Debug, Serialize, Clone, Deserialize)]
-pub struct AllowCredentials {
-    #[serde(rename = "type")]
-    /// The type of credential.
-    pub type_: String,
-    /// The id of the credential.
-    #[serde_as(as = "IfIsHumanReadable<Base64<UrlSafe, Unpadded>>")]
-    pub id: Vec<u8>,
-    /// <https://www.w3.org/TR/webauthn/#transport>
-    /// may be usb, nfc, ble, internal
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub transports: Option<Vec<AuthenticatorTransport>>,
-}
+#[deprecated = "use PublicKeyCredentialDescriptor instead"]
+pub type AllowCredentials = PublicKeyCredentialDescriptor;
 
 /// The data collected and hashed in the operation.
 /// <https://www.w3.org/TR/webauthn-2/#dictdef-collectedclientdata>

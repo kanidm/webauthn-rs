@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_cbor_2::Value;
 use std::{collections::BTreeMap, str::FromStr};
-use webauthn_rs_proto::{AllowCredentials, AuthenticatorTransport, PublicKeyCredentialDescriptor};
+use webauthn_rs_proto::{AuthenticatorTransport, PublicKeyCredentialDescriptor};
 
 use crate::ctap2::commands::{value_to_map, value_to_vec, value_to_vec_string};
 
@@ -17,7 +17,7 @@ use super::{
 pub struct GetAssertionRequest {
     pub rp_id: String,
     pub client_data_hash: Vec<u8>,
-    pub allow_list: Vec<AllowCredentials>,
+    pub allow_list: Vec<PublicKeyCredentialDescriptor>,
     // TODO: extensions
     pub options: Option<BTreeMap<String, bool>>,
     pub pin_uv_auth_param: Option<Vec<u8>>,
@@ -151,7 +151,7 @@ impl TryFrom<BTreeMap<u32, Value>> for GetAssertionRequest {
                                         .filter_map(|t| AuthenticatorTransport::from_str(&t).ok())
                                         .collect()
                                 });
-                            Some(AllowCredentials {
+                            Some(PublicKeyCredentialDescriptor {
                                 id,
                                 type_,
                                 transports,

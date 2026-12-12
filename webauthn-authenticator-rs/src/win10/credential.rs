@@ -1,7 +1,7 @@
-//! Wrappers for [AllowCredentials] and [PublicKeyCredentialDescriptor].
+//! Wrappers for [PublicKeyCredentialDescriptor].
 use crate::prelude::WebauthnCError;
 use std::{marker::PhantomPinned, pin::Pin};
-use webauthn_rs_proto::{AllowCredentials, AuthenticatorTransport, PublicKeyCredentialDescriptor};
+use webauthn_rs_proto::{AuthenticatorTransport, PublicKeyCredentialDescriptor};
 use windows::Win32::Networking::WindowsWebServices::{
     WEBAUTHN_CREDENTIAL_EX, WEBAUTHN_CREDENTIAL_EX_CURRENT_VERSION, WEBAUTHN_CREDENTIAL_LIST,
     WEBAUTHN_CREDENTIAL_TYPE_PUBLIC_KEY, WEBAUTHN_CTAP_TRANSPORT_BLE,
@@ -56,7 +56,7 @@ fn transports_to_bitmask(transports: &Option<Vec<AuthenticatorTransport>>) -> u3
 }
 
 /// Wrapper for [WEBAUTHN_CREDENTIAL_LIST] to ensure pointer lifetime, analogous to
-/// [PublicKeyCredentialDescriptor] and [AllowCredentials].
+/// [PublicKeyCredentialDescriptor].
 pub struct WinCredentialList {
     /// Native structure, which points to everything else here.
     pub(super) native: WEBAUTHN_CREDENTIAL_LIST,
@@ -67,45 +67,15 @@ pub struct WinCredentialList {
     _pin: PhantomPinned,
 }
 
-/// Trait to make [PublicKeyCredentialDescriptor] and [AllowCredentials] look the same.
-trait CredentialType: std::fmt::Debug {
-    fn type_(&self) -> String;
-    fn id(&self) -> Vec<u8>;
-    fn transports(&self) -> u32;
-}
-
-impl CredentialType for PublicKeyCredentialDescriptor {
-    fn type_(&self) -> String {
-        self.type_.clone()
-    }
-    fn id(&self) -> Vec<u8> {
-        self.id.clone()
-    }
-    fn transports(&self) -> u32 {
-        transports_to_bitmask(&self.transports)
-    }
-}
-
-impl CredentialType for AllowCredentials {
-    fn type_(&self) -> String {
-        self.type_.clone()
-    }
-    fn id(&self) -> Vec<u8> {
-        self.id.clone()
-    }
-    fn transports(&self) -> u32 {
-        transports_to_bitmask(&self.transports)
-    }
-}
-
-impl<T: CredentialType> WinWrapper<Vec<T>> for WinCredentialList {
+impl WinWrapper<Vec<PublicKeyCredentialDescriptor>> for WinCredentialList {
     type NativeType = WEBAUTHN_CREDENTIAL_LIST;
 
-    fn new(credentials: Vec<T>) -> Result<Pin<Box<Self>>, WebauthnCError> {
+    fn new(
+        credentials: Vec<PublicKeyCredentialDescriptor>,
+    ) -> Result<Pin<Box<Self>>, WebauthnCError> {
         // Check that all the credential types are supported.
         for c in credentials.iter() {
-            let typ = c.type_();
-            if typ != WEBAUTHN_CREDENTIAL_TYPE_PUBLIC_KEY {
+            if c.type_ != WEBAUTHN_CREDENTIAL_TYPE_PUBLIC_KEY {
                 error!("Unsupported credential type: {c:?}");
                 return Err(WebauthnCError::Internal);
             }
@@ -114,7 +84,7 @@ impl<T: CredentialType> WinWrapper<Vec<T>> for WinCredentialList {
         let len = credentials.len();
 
         let res = Self {
-            ids: credentials.iter().map(|c| c.id()).collect(),
+            ids: credentials.iter().map(|c| c.id.clone()).collect(),
             native: WEBAUTHN_CREDENTIAL_LIST {
                 cCredentials: len as u32,
                 ppCredentials: std::ptr::null_mut(),
@@ -132,7 +102,7 @@ impl<T: CredentialType> WinWrapper<Vec<T>> for WinCredentialList {
                 cbId: id.len() as u32,
                 pbId: id.as_mut_ptr(),
                 pwszCredentialType: CREDENTIAL_TYPE_PUBLIC_KEY.into(),
-                dwTransports: credential.transports(),
+                dwTransports: transports_to_bitmask(&credential.transports),
             }));
         }
 

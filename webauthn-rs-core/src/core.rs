@@ -998,10 +998,25 @@ impl WebauthnCore {
         // Get the user's existing creds if any.
         let ac = creds
             .iter()
-            .map(|cred| AllowCredentials {
+            .map(|cred| PublicKeyCredentialDescriptor {
                 type_: "public-key".to_string(),
                 id: cred.cred_id.clone(),
-                transports: cred.transports.clone(),
+                transports: if cred.transports.as_ref().is_some_and(|t| {
+                    // The only likely-reliable signal of a complete set of transports is
+                    // (Hybrid | Internal). Everything else, the information might be incomplete,
+                    // and some platforms prevent using a transport that isn't explicitly listed.
+                    !t.is_empty()
+                        && t.iter().all(|t| {
+                            matches!(
+                                t,
+                                AuthenticatorTransport::Hybrid | AuthenticatorTransport::Internal
+                            )
+                        })
+                }) {
+                    cred.transports.clone()
+                } else {
+                    None
+                },
             })
             .collect();
 

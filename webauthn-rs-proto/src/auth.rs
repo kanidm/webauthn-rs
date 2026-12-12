@@ -28,7 +28,7 @@ pub struct PublicKeyCredentialRequestOptions {
     /// The relying party ID.
     pub rp_id: String,
     /// The set of credentials that are allowed to sign this challenge.
-    pub allow_credentials: Vec<AllowCredentials>,
+    pub allow_credentials: Vec<PublicKeyCredentialDescriptor>,
     /// The verification policy the browser will request.
     pub user_verification: UserVerificationPolicy,
 

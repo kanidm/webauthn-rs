@@ -141,7 +141,27 @@ pub struct AuthenticatorAttestationResponseRaw {
     #[serde_as(as = "IfIsHumanReadable<Base64<UrlSafe, Unpadded>>")]
     pub client_data_json: Vec<u8>,
 
-    /// <https://w3c.github.io/webauthn/#dom-authenticatorattestationresponse-gettransports>
+    /// The set of transports that a WebAuthn client (browser) determines an authenticator supports.
+    ///
+    /// **Added in WebAuthn L2.**
+    ///
+    /// This has several limitations:
+    ///
+    /// - This is only reported at registration time.
+    /// - The authenticator may allow user reconfiguration of available transports.
+    /// - The authenticator may report supported transports via its attestation certificate.
+    /// - ...but the attestation certificate may be shared between multiple device SKUs that
+    ///   support different sets of transports.
+    /// - Client and platform WebAuthn implementations (including `webauthn-rs`) may internally
+    ///   represent transports as an enum or bitmask. Unknown transports will be lost.
+    /// - Some platforms only report the *used* transport (eg: Windows 10).
+    /// - Clients might obfuscate the set of supported transports for privacy.
+    ///
+    /// As a result, it's an unreliable signal for [`PublicKeyCredentialDescriptor::transports`][0].
+    ///
+    /// [0]: crate::PublicKeyCredentialDescriptor::transports
+    ///
+    /// <https://www.w3.org/TR/webauthn/#dom-authenticatorattestationresponse-gettransports>
     #[serde(default)]
     pub transports: Option<Vec<AuthenticatorTransport>>,
 }
