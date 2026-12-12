@@ -32,6 +32,7 @@ cable = [
     "dep:hex",
     "dep:tokio",
     "dep:tokio-tungstenite",
+    "tokio/net",
 ]
 
 # Add APIs which allow overriding the caBLE tunnel server protocol and domain.
@@ -52,7 +53,14 @@ ctap2-management = ["ctap2"]
 vendor-solokey = []
 # Support for YubiKey's vendor commands
 vendor-yubikey = []
-nfc = ["ctap2", "dep:pcsc"]
+
+nfc = [
+    "ctap2",
+    "dep:pcsc",
+    "dep:tokio",
+    "tokio/rt-multi-thread",
+]
+
 # TODO: allow running softpasskey without softtoken
 softpasskey = ["softtoken"]
 softtoken = ["ctap2"]
@@ -119,7 +127,6 @@ hex = { workspace = true, optional = true }
 [dev-dependencies]
 tracing-subscriber.workspace = true
 clap.workspace = true
-tokio.workspace = true
 tempfile = { version = "3.23.0" }
 hex = { workspace = true }
 webauthn-rs-core = { workspace = true }
@@ -137,9 +144,25 @@ image = "0.24.9"
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 bluer = { version = "0.17.4", features = ["bluetoothd"] }
 
+[target.'cfg(all(target_arch = "wasm32", any(target_os = "unknown", target_os = "none")))'.dev-dependencies]
+# Per https://docs.rs/getrandom/latest/getrandom/#webassembly-support, we don't want to add
+# dependencies for WASM+JS environments unconditionally to all WASM targets.
+#
+# However, we need these as dev-dependencies for the library's tests, which treats WASM as WASM+JS.
+# If we start testing on other WASM environments, we'll need to revisit this.
+#
+# Sources of time and entropy in a WASM+JS environment, enabling features in transitive dependencies
+# via feature unification. Binary users of this library will need something similar for their target
+# platform.
+getrandom = { version = "0.4.3", features = ["wasm_js"] }
+uuid = { version = "1.20.0", features = ["js"] }
+
+# wasm-bindgen-test is only directly used by tests.
+wasm-bindgen-test = "0.3.0"
+
 [[example]]
 name = "authenticate"
-required-features = ["ui-cli"]
+required-features = ["ui-cli", "tokio/rt-multi-thread"]
 
 [[example]]
 name = "cable_domain"
@@ -147,11 +170,11 @@ required-features = ["cable"]
 
 [[example]]
 name = "cable_tunnel"
-required-features = ["cable", "ui-cli"]
+required-features = ["cable", "ui-cli", "tokio/rt-multi-thread"]
 
 [[example]]
 name = "conformance"
-required-features = ["nfc", "nfc_raw_transmit", "ui-cli"]
+required-features = ["nfc", "nfc_raw_transmit", "ui-cli", "tokio/rt-multi-thread"]
 
 [[example]]
 name = "softtoken"
