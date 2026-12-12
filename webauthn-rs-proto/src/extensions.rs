@@ -90,7 +90,7 @@ impl Default for RequestRegistrationExtensions {
     fn default() -> Self {
         RequestRegistrationExtensions {
             cred_protect: None,
-            uvm: Some(true),
+            uvm: None,
             cred_props: Some(true),
             min_pin_length: None,
             hmac_create_secret: None,
