@@ -350,4 +350,3 @@ jobs:
             --all-targets \
             --features wasm \
             --no-default-features
-
