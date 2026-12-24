@@ -172,7 +172,7 @@ pub mod softtoken;
 #[cfg(any(all(doc, not(doctest)), feature = "usb"))]
 pub mod usb;
 
-#[cfg(any(all(doc, not(doctest)), feature = "win10"))]
+#[cfg(any(all(doc, not(doctest)), all(windows, feature = "win10")))]
 pub mod win10;
 
 #[cfg(doc)]

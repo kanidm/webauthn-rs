@@ -246,7 +246,7 @@ enum Provider {
     /// Mozilla webauthn-authenticator-rs provider, supporting USB HID only.
     Mozilla,
 
-    #[cfg(feature = "win10")]
+    #[cfg(all(windows, feature = "win10"))]
     /// Windows 10 WebAuthn API, supporting BTLE, NFC and USB HID.
     Win10,
 }
@@ -297,7 +297,7 @@ impl Provider {
             ),
             #[cfg(feature = "mozilla")]
             Provider::Mozilla => Box::<webauthn_authenticator_rs::mozilla::MozillaAuthenticator>::default(),
-            #[cfg(feature = "win10")]
+            #[cfg(all(windows, feature = "win10"))]
             Provider::Win10 => Box::<webauthn_authenticator_rs::win10::Win10>::default(),
         }
     }
