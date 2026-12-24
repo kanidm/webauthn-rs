@@ -39,8 +39,9 @@ use uuid::Uuid;
 use webauthn_rs_proto::{
     AllowCredentials, AuthenticationExtensionsClientOutputs, AuthenticatorAssertionResponseRaw,
     AuthenticatorAttachment, AuthenticatorAttestationResponseRaw, AuthenticatorTransport,
-    PublicKeyCredential, PublicKeyCredentialCreationOptions, PublicKeyCredentialRequestOptions,
-    RegisterPublicKeyCredential, RegistrationExtensionsClientOutputs, UserVerificationPolicy,
+    CredentialProtectionPolicy, PublicKeyCredential, PublicKeyCredentialCreationOptions,
+    PublicKeyCredentialRequestOptions, RegisterPublicKeyCredential,
+    RegistrationExtensionsClientOutputs, UserVerificationPolicy,
 };
 
 pub const AAGUID: Uuid = uuid::uuid!("0fb9bcbc-a0d4-4042-bbb0-559bc1631e28");
@@ -259,6 +260,11 @@ impl SoftToken {
             WebauthnCError::Cbor
         })
     }
+
+    /// Enable or disable providing a false user verification signal.
+    pub fn set_falsify_uv(&mut self, value: bool) {
+        self.falsify_uv = value;
+    }
 }
 
 #[derive(Debug)]
@@ -394,7 +400,9 @@ impl AuthenticatorBackendHashedClientData for SoftToken {
                         .as_ref()
                         .map(|v| v == &AuthenticatorAttachment::Platform)
                         .unwrap_or(false);
-                    let uv = auth_sel.user_verification == UserVerificationPolicy::Required;
+                    let uv = auth_sel.user_verification == UserVerificationPolicy::Required
+                        || (auth_sel.user_verification == UserVerificationPolicy::Preferred
+                            && self.falsify_uv);
                     (pa, auth_sel.require_resident_key, uv)
                 }
                 None => (false, false, false),
@@ -406,6 +414,20 @@ impl AuthenticatorBackendHashedClientData for SoftToken {
 
         if user_verification && !self.falsify_uv {
             error!("User Verification not supported by softtoken");
+            return Err(WebauthnCError::NotSupported);
+        }
+
+        if options.extensions.as_ref().is_some_and(|e| {
+            e.cred_protect.as_ref().is_some_and(|c| {
+                c.credential_protection_policy
+                    == CredentialProtectionPolicy::UserVerificationRequired
+            })
+        }) && !options
+            .authenticator_selection
+            .as_ref()
+            .is_some_and(|s| s.user_verification == UserVerificationPolicy::Required)
+        {
+            error!("Inconsistent user verification policy");
             return Err(WebauthnCError::NotSupported);
         }
 
@@ -602,7 +624,13 @@ impl AuthenticatorBackendHashedClientData for SoftToken {
 
         // This is where we deviate from the spec, since we aren't a browser.
 
-        let user_verification = options.user_verification == UserVerificationPolicy::Required;
+        let user_verification = options.user_verification == UserVerificationPolicy::Required
+            || (options.user_verification == UserVerificationPolicy::Preferred && self.falsify_uv);
+
+        if user_verification && !self.falsify_uv {
+            error!("User Verification not supported by softtoken");
+            return Err(WebauthnCError::NotSupported);
+        }
 
         let rp_id_hash = compute_sha256(options.rp_id.as_bytes()).to_vec();
 
@@ -611,7 +639,7 @@ impl AuthenticatorBackendHashedClientData for SoftToken {
             client_data_json_hash,
             timeout_ms.into(),
             options.allow_credentials.as_slice(),
-            user_verification && self.falsify_uv,
+            user_verification,
         )?;
 
         trace!("u2sd -> {:x?}", u2sd);
@@ -844,7 +872,6 @@ mod tests {
     use std::time::Duration;
     use tempfile::tempfile;
     use webauthn_rs_core::{
-        error::WebauthnError,
         proto::{AttestationCaList, AttestationCaListBuilder, COSEKey},
         WebauthnCore as Webauthn,
     };
@@ -854,156 +881,6 @@ mod tests {
     };
 
     const AUTHENTICATOR_TIMEOUT: Duration = Duration::from_secs(60);
-
-    #[test]
-    fn webauthn_authenticator_wan_softtoken_direct_attest() {
-        let _ = tracing_subscriber::fmt::try_init();
-        let wan = Webauthn::new_unsafe_experts_only(
-            "Example RP",
-            "example.com",
-            vec![
-                url::Url::parse("https://example.com").unwrap(),
-                url::Url::parse("https://other.example.com").unwrap(),
-            ],
-            AUTHENTICATOR_TIMEOUT,
-            None,
-            None,
-        );
-
-        let (soft_token, ca_root) = SoftToken::new(true).unwrap();
-
-        let mut wa = soft_token;
-
-        let unique_id = [
-            158, 170, 228, 89, 68, 28, 73, 194, 134, 19, 227, 153, 107, 220, 150, 238,
-        ];
-        let name = "william";
-
-        let builder = wan
-            .new_challenge_register_builder(&unique_id, name, name)
-            .unwrap()
-            .attestation(AttestationConveyancePreference::Direct)
-            .user_verification_policy(UserVerificationPolicy::Preferred);
-
-        let (chal, reg_state) = wan.generate_challenge_register(builder).unwrap();
-
-        info!("🍿 challenge -> {:x?}", chal);
-
-        let r = wa
-            .do_registration(Url::parse("https://example.com/auth").unwrap(), chal)
-            .map_err(|e| {
-                error!("Error -> {:x?}", e);
-                e
-            })
-            .expect("Failed to register");
-
-        let mut att_ca_builder = AttestationCaListBuilder::new();
-        att_ca_builder
-            .insert_device_x509(ca_root, AAGUID, "softtoken".to_string(), Default::default())
-            .expect("Failed to build att ca list");
-        let att_ca_list: AttestationCaList = att_ca_builder.build();
-
-        let cred = wan
-            .register_credential(&r, &reg_state, Some(&att_ca_list))
-            .unwrap();
-
-        info!("Credential -> {:?}", cred);
-
-        let (chal, auth_state) = wan
-            .new_challenge_authenticate_builder(vec![cred.clone()], None)
-            .and_then(|b| wan.generate_challenge_authenticate(b))
-            .unwrap();
-
-        let r = wa
-            .do_authentication(Url::parse("https://example.com/auth").unwrap(), chal)
-            .map_err(|e| {
-                error!("Error -> {:x?}", e);
-                e
-            })
-            .expect("Failed to auth");
-
-        let auth_res = wan
-            .authenticate_credential(&r, &auth_state)
-            .expect("webauth authentication denied");
-        info!("auth_res -> {:x?}", auth_res);
-
-        // Check subdomains
-        let (chal, auth_state) = wan
-            .new_challenge_authenticate_builder(vec![cred.clone()], None)
-            .and_then(|b| wan.generate_challenge_authenticate(b))
-            .unwrap();
-
-        // Client side should allow this
-        let r = wa
-            .do_authentication(Url::parse("https://auth.example.com").unwrap(), chal)
-            .map_err(|e| {
-                error!("Error -> {:x?}", e);
-                e
-            })
-            .expect("Failed to auth");
-
-        // But server side should reject it, because it doesn't allow subdomains.
-        assert!(matches!(
-            wan.authenticate_credential(&r, &auth_state),
-            Err(WebauthnError::InvalidRPOrigin)
-        ));
-        info!("auth_res -> {:x?}", auth_res);
-
-        // Different domains are not allowed by client
-        let (chal, _) = wan
-            .new_challenge_authenticate_builder(vec![cred.clone()], None)
-            .and_then(|b| wan.generate_challenge_authenticate(b))
-            .unwrap();
-
-        assert!(matches!(
-            wa.do_authentication(Url::parse("https://auth.example.net").unwrap(), chal),
-            Err(WebauthnCError::Security)
-        ));
-
-        // Different scheme should be rejected
-        let (chal, _) = wan
-            .new_challenge_authenticate_builder(vec![cred.clone()], None)
-            .and_then(|b| wan.generate_challenge_authenticate(b))
-            .unwrap();
-
-        assert!(matches!(
-            wa.do_authentication(Url::parse("http://example.com/auth").unwrap(), chal),
-            Err(WebauthnCError::Security)
-        ));
-
-        // Check that a different protocol on the same hostname would be rejected
-        let (chal, _) = wan
-            .new_challenge_authenticate_builder(vec![cred.clone()], None)
-            .and_then(|b| wan.generate_challenge_authenticate(b))
-            .unwrap();
-
-        assert!(matches!(
-            wa.do_authentication(Url::parse("ftp://example.com/auth").unwrap(), chal),
-            Err(WebauthnCError::Security)
-        ));
-
-        // Check that a different hostname would be rejected
-        let (chal, _) = wan
-            .new_challenge_authenticate_builder(vec![cred.clone()], None)
-            .and_then(|b| wan.generate_challenge_authenticate(b))
-            .unwrap();
-
-        assert!(matches!(
-            wa.do_authentication(Url::parse("https://other-example.com/auth").unwrap(), chal),
-            Err(WebauthnCError::Security)
-        ));
-
-        // Parent domain of an allowed domain
-        let (chal, _) = wan
-            .new_challenge_authenticate_builder(vec![cred.clone()], None)
-            .and_then(|b| wan.generate_challenge_authenticate(b))
-            .unwrap();
-
-        assert!(matches!(
-            wa.do_authentication(Url::parse("https://example.net/auth").unwrap(), chal),
-            Err(WebauthnCError::Security)
-        ));
-    }
 
     #[test]
     fn softtoken_persistence() {

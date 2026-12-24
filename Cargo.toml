@@ -46,6 +46,7 @@ members = [
     "sshkey-attest",
     # RP Proxy
     "webauthn-rp-proxy",
+    "integration-tests",
 ]
 
 # Due to --cfg=web_sys_unstable_apis
