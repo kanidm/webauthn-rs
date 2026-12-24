@@ -21,3 +21,8 @@ uuid = { workspace = true, features = ["serde"] }
 webauthn-rs = { workspace = true, features = [
     "danger-allow-state-serialisation",
 ] }
+
+[dev-dependencies]
+base64.workspace = true
+url.workspace = true
+webauthn-authenticator-rs = { workspace = true, features = ["softtoken"] }

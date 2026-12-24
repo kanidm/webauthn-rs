@@ -58,6 +58,7 @@ RUN <<EOT sh
         fido-key-manager \
         fido-mds \
         fido-mds-tool \
+        integration-tests \
         sshkey-attest \
         tutorial/server/actix_web \
         tutorial/server/axum \
