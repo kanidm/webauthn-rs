@@ -14,7 +14,7 @@ On [Linux](#linux) and [macOS](#macos):
 
 ```sh
 # Build fido-key-manager
-cargo build --bin fido-key-manager
+cargo build -p fido-key-manager
 
 # Run fido-key-manager
 ./target/debug/fido-key-manager --help
@@ -24,7 +24,7 @@ On [Windows](#windows) (PowerShell):
 
 ```powershell
 # Build fido-key-manager
-cargo build --bin fido-key-manager
+cargo build -p fido-key-manager
 
 # Either:
 # A) run Windows Terminal as Administrator, or,
@@ -229,7 +229,7 @@ You can disable the elevation manifest at build time with:
 
 ```powershell
 $Env:RUSTFLAGS="--cfg disable_windows_manifest"
-cargo build --bin fido-key-manager
+cargo build -p fido-key-manager
 ```
 
 But the program may not be usable anymore.
