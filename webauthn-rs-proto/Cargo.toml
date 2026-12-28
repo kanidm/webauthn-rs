@@ -23,13 +23,13 @@ default = []
 origin = []
 
 # WASM bindings
-wasm = ["wasm-bindgen", "web-sys", "js-sys", "serde-wasm-bindgen"]
+wasm = ["wasm-bindgen", "web-sys", "js-sys", "serde-wasm-bindgen", "dep:base64"]
 
 [package.metadata.docs.rs]
 rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
-base64.workspace = true
+base64 = { optional = true, workspace = true }
 serde.workspace = true
 serde_json.workspace = true
 serde_with.workspace = true

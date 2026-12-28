@@ -583,7 +583,11 @@ impl WebauthnCore {
         //  https://w3c.github.io/webauthn-3/#none-attestation
         //  https://www.w3.org/TR/webauthn-3/#sctn-apple-anonymous-attestation
         //
-        let attest_format = AttestationFormat::try_from(data.attestation_object.fmt.as_str())
+        let attest_format = data
+            .attestation_object
+            .fmt
+            .as_str()
+            .parse()
             .map_err(|()| WebauthnError::AttestationNotSupported)?;
 
         // Verify that attStmt is a correct attestation statement, conveying a valid attestation

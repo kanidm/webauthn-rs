@@ -5,7 +5,7 @@
 //! whatsoever. It is **not** intended for use outside of that context.
 use std::{
     convert::Infallible, error::Error as StdError, fmt::Display, future::Future, mem::size_of,
-    net::SocketAddr, num::ParseIntError, sync::Arc, time::Duration,
+    net::SocketAddr, num::ParseIntError, str::FromStr, sync::Arc, time::Duration,
 };
 
 use hex::{FromHex, FromHexError};
@@ -127,9 +127,9 @@ impl Display for CablePath {
     }
 }
 
-impl TryFrom<&str> for CablePath {
-    type Error = ();
-    fn try_from(path: &str) -> Result<Self, Self::Error> {
+impl FromStr for CablePath {
+    type Err = ();
+    fn from_str(path: &str) -> Result<Self, Self::Err> {
         if path.len() > MAX_URL_LENGTH {
             error!("path too long: {} > {MAX_URL_LENGTH} bytes", path.len());
             return Err(());
@@ -223,7 +223,7 @@ impl Router {
                 );
             }
             "/debug" => return Self::Debug,
-            path => match CablePath::try_from(path) {
+            path => match path.parse() {
                 Err(()) => {
                     return Self::Static(empty_response(StatusCode::NOT_FOUND));
                 }
@@ -405,11 +405,15 @@ mod tests {
         // Parse valid paths in upper case
         assert_eq!(
             CablePath::new(*b"hello, webauthn!"),
-            CablePath::try_from("/cable/new/68656C6C6F2C20776562617574686E21").unwrap()
+            "/cable/new/68656C6C6F2C20776562617574686E21"
+                .parse()
+                .unwrap()
         );
         assert_eq!(
             CablePath::connect(*b"abc", *b"hello, webauthn!"),
-            CablePath::try_from("/cable/connect/616263/68656C6C6F2C20776562617574686E21").unwrap()
+            "/cable/connect/616263/68656C6C6F2C20776562617574686E21"
+                .parse::<CablePath>()
+                .unwrap()
         );
 
         // Converting to string should always return upper-case paths
@@ -425,66 +429,88 @@ mod tests {
         // Parse valid paths in lower case
         assert_eq!(
             CablePath::new(*b"hello, webauthn!"),
-            CablePath::try_from("/cable/new/68656c6c6f2c20776562617574686e21").unwrap()
+            "/cable/new/68656c6c6f2c20776562617574686e21"
+                .parse::<CablePath>()
+                .unwrap()
         );
         assert_eq!(
             CablePath::connect(*b"abc", *b"hello, webauthn!"),
-            CablePath::try_from("/cable/connect/616263/68656c6c6f2c20776562617574686e21").unwrap()
+            "/cable/connect/616263/68656c6c6f2c20776562617574686e21"
+                .parse::<CablePath>()
+                .unwrap()
         );
 
         // Parsing lower-case paths should return strings in upper case.
         assert_eq!(
             "/cable/new/68656C6C6F2C20776562617574686E21",
-            CablePath::try_from("/cable/new/68656c6c6f2c20776562617574686e21")
+            "/cable/new/68656c6c6f2c20776562617574686e21"
+                .parse::<CablePath>()
                 .unwrap()
                 .to_string()
         );
         assert_eq!(
             "/cable/connect/616263/68656C6C6F2C20776562617574686E21",
-            CablePath::try_from("/cable/connect/616263/68656c6c6f2c20776562617574686e21")
+            "/cable/connect/616263/68656c6c6f2c20776562617574686e21"
+                .parse::<CablePath>()
                 .unwrap()
                 .to_string()
         );
 
         // Invalid paths
-        assert!(CablePath::try_from("/").is_err());
+        assert!("/".parse::<CablePath>().is_err());
 
-        assert!(CablePath::try_from("/cable/new/").is_err());
-        assert!(CablePath::try_from("/cable/new/not_hex_digits_here_but_32_chars").is_err());
-        assert!(CablePath::try_from("/cable/new/C0FFEE").is_err());
-        assert!(CablePath::try_from("/cable/new/C0FFEEC0FFEEC0FFEEC0FFEEC0FFEEC0FFEE").is_err());
-        assert!(CablePath::try_from("/cable/new/68656C6C6F2C20776562617574686E21/").is_err());
-        assert!(CablePath::try_from("/cable/new/../new/68656C6C6F2C20776562617574686E21").is_err());
+        assert!("/cable/new/".parse::<CablePath>().is_err());
+        assert!("/cable/new/not_hex_digits_here_but_32_chars"
+            .parse::<CablePath>()
+            .is_err());
+        assert!("/cable/new/C0FFEE".parse::<CablePath>().is_err());
+        assert!("/cable/new/C0FFEEC0FFEEC0FFEEC0FFEEC0FFEEC0FFEE"
+            .parse::<CablePath>()
+            .is_err());
+        assert!("/cable/new/68656C6C6F2C20776562617574686E21/"
+            .parse::<CablePath>()
+            .is_err());
+        assert!("/cable/new/../new/68656C6C6F2C20776562617574686E21"
+            .parse::<CablePath>()
+            .is_err());
 
+        assert!("/cable/connect/C0FFEE/not_hex_digits_here_but_32_chars"
+            .parse::<CablePath>()
+            .is_err());
+        assert!("/cable/connect/C0FFEE/COFFEE".parse::<CablePath>().is_err());
+        assert!("/cable/connect/C0/FFEE".parse::<CablePath>().is_err());
+        assert!("/cable/connect/C0/68656C6C6F2C20776562617574686E21"
+            .parse::<CablePath>()
+            .is_err());
+        assert!("/cable/connect/C0F/68656C6C6F2C20776562617574686E21"
+            .parse::<CablePath>()
+            .is_err());
+        assert!("/cable/connect/C0FFEECO/68656C6C6F2C20776562617574686E21"
+            .parse::<CablePath>()
+            .is_err());
         assert!(
-            CablePath::try_from("/cable/connect/C0FFEE/not_hex_digits_here_but_32_chars").is_err()
-        );
-        assert!(CablePath::try_from("/cable/connect/C0FFEE/COFFEE").is_err());
-        assert!(CablePath::try_from("/cable/connect/C0/FFEE").is_err());
-        assert!(CablePath::try_from("/cable/connect/C0/68656C6C6F2C20776562617574686E21").is_err());
-        assert!(
-            CablePath::try_from("/cable/connect/C0F/68656C6C6F2C20776562617574686E21").is_err()
-        );
-        assert!(
-            CablePath::try_from("/cable/connect/C0FFEECO/68656C6C6F2C20776562617574686E21")
+            "/cable/connect/C0FFEE/68656C6C6F2C20776562617574686E21/1234"
+                .parse::<CablePath>()
                 .is_err()
         );
-        assert!(
-            CablePath::try_from("/cable/connect/C0FFEE/68656C6C6F2C20776562617574686E21/1234")
-                .is_err()
-        );
-        assert!(
-            CablePath::try_from("/cable/connect/C0FFEE/68656C6C6F2C20776562617574686E21/").is_err()
-        );
+        assert!("/cable/connect/C0FFEE/68656C6C6F2C20776562617574686E21/"
+            .parse::<CablePath>()
+            .is_err());
 
         // other nonsense
-        assert!(CablePath::try_from("cable/new/68656C6C6F2C20776562617574686E21").is_err());
-        assert!(CablePath::try_from("../cable/new/68656C6C6F2C20776562617574686E21").is_err());
-        assert!(CablePath::try_from("/../cable/new/68656C6C6F2C20776562617574686E21").is_err());
-        assert!(CablePath::try_from("../../../etc/passwd").is_err());
+        assert!("cable/new/68656C6C6F2C20776562617574686E21"
+            .parse::<CablePath>()
+            .is_err());
+        assert!("../cable/new/68656C6C6F2C20776562617574686E21"
+            .parse::<CablePath>()
+            .is_err());
+        assert!("/../cable/new/68656C6C6F2C20776562617574686E21"
+            .parse::<CablePath>()
+            .is_err());
+        assert!("../../../etc/passwd".parse::<CablePath>().is_err());
 
         // Should be rejected by length limits
-        assert!(CablePath::try_from(include_str!("lib.rs")).is_err());
+        assert!(include_str!("lib.rs").parse::<CablePath>().is_err());
     }
 
     async fn check_index_response(response: Response<Full<Bytes>>) {
