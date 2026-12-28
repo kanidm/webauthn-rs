@@ -243,10 +243,10 @@ pub enum AttestationFormat {
     None,
 }
 
-impl TryFrom<&str> for AttestationFormat {
-    type Error = ();
+impl FromStr for AttestationFormat {
+    type Err = ();
 
-    fn try_from(a: &str) -> Result<AttestationFormat, Self::Error> {
+    fn from_str(a: &str) -> Result<Self, Self::Err> {
         match a {
             "packed" => Ok(AttestationFormat::Packed),
             "tpm" => Ok(AttestationFormat::Tpm),
