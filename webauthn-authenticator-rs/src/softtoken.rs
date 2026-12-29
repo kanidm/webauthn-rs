@@ -37,10 +37,11 @@ use std::{
 };
 use uuid::Uuid;
 use webauthn_rs_proto::{
-    AllowCredentials, AuthenticationExtensionsClientOutputs, AuthenticatorAssertionResponseRaw,
+    AuthenticationExtensionsClientOutputs, AuthenticatorAssertionResponseRaw,
     AuthenticatorAttachment, AuthenticatorAttestationResponseRaw, AuthenticatorTransport,
-    PublicKeyCredential, PublicKeyCredentialCreationOptions, PublicKeyCredentialRequestOptions,
-    RegisterPublicKeyCredential, RegistrationExtensionsClientOutputs, UserVerificationPolicy,
+    PublicKeyCredential, PublicKeyCredentialCreationOptions, PublicKeyCredentialDescriptor,
+    PublicKeyCredentialRequestOptions, RegisterPublicKeyCredential,
+    RegistrationExtensionsClientOutputs, UserVerificationPolicy,
 };
 
 pub const AAGUID: Uuid = uuid::uuid!("0fb9bcbc-a0d4-4042-bbb0-559bc1631e28");
@@ -654,7 +655,7 @@ pub trait U2FToken {
         // timeout from options
         timeout_ms: u64,
         // list of creds
-        allowed_credentials: &[AllowCredentials],
+        allowed_credentials: &[PublicKeyCredentialDescriptor],
         user_verification: bool,
     ) -> Result<U2FSignData, WebauthnCError>;
 }
@@ -669,7 +670,7 @@ impl U2FToken for SoftToken {
         // timeout from options
         _timeout_ms: u64,
         // list of creds
-        allowed_credentials: &[AllowCredentials],
+        allowed_credentials: &[PublicKeyCredentialDescriptor],
         user_verification: bool,
     ) -> Result<U2FSignData, WebauthnCError> {
         if user_verification && !self.falsify_uv {
@@ -849,8 +850,8 @@ mod tests {
         WebauthnCore as Webauthn,
     };
     use webauthn_rs_proto::{
-        AllowCredentials, AttestationConveyancePreference, PubKeyCredParams, RelyingParty, User,
-        UserVerificationPolicy,
+        AttestationConveyancePreference, PubKeyCredParams, PublicKeyCredentialDescriptor,
+        RelyingParty, User, UserVerificationPolicy,
     };
 
     const AUTHENTICATOR_TIMEOUT: Duration = Duration::from_secs(60);
@@ -1196,7 +1197,7 @@ mod tests {
         let request = GetAssertionRequest {
             client_data_hash: client_data_hash.clone(),
             rp_id: "example.com".to_string(),
-            allow_list: vec![AllowCredentials {
+            allow_list: vec![PublicKeyCredentialDescriptor {
                 type_: "public-key".to_string(),
                 id: cred_id.to_owned(),
                 transports: None,
