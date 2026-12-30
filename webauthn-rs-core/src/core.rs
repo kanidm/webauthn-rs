@@ -3149,11 +3149,8 @@ mod tests {
             false,
             SystemTime::now(),
         );
-
-        // temporarily disabled due to ed25519 support being absent.
         debug!("{:?}", result);
-        // assert!(result.is_ok());
-        assert!(result.is_err());
+        assert!(result.is_ok());
     }
 
     #[test]
@@ -3195,11 +3192,8 @@ mod tests {
             false,
             SystemTime::now(),
         );
-
-        // temporarily disabled due to ed25519 support being absent.
         debug!("{:?}", result);
-        // assert!(result.is_ok());
-        assert!(result.is_err());
+        assert!(result.is_ok());
     }
 
     // ⚠️  Currently IGNORED as it appears that pixel 3a send INVALID attestation requests.
