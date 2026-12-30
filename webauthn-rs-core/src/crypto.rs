@@ -260,10 +260,6 @@ impl TryFrom<&serde_cbor_2::Value> for COSEKey {
                 .ok_or(WebauthnError::COSEKeyInvalidCBORValue)?;
             let e = cbor_try_bytes!(e_value)?;
 
-            if n.len() != 256 || e.len() != 3 {
-                return Err(WebauthnError::COSEKeyRSANEInvalid);
-            }
-
             // Set the n and e, we know they are proper sizes.
             let mut e_temp = [0; 3];
             e_temp.copy_from_slice(e.as_slice());
