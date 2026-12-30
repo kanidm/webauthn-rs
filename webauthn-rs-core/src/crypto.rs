@@ -1,7 +1,7 @@
 //! Cryptographic operation wrapper for Webauthn. This module exists to
 //! allow ease of auditing, safe operation wrappers for the webauthn library,
 //! and cryptographic provider abstraction. This module currently uses RustCrypto
-//! as the cryptographic primitive provider.
+//! and ed25519-dalek as the cryptographic primitive providers.
 
 #![allow(non_camel_case_types)]
 
@@ -22,6 +22,7 @@ use crypto_glue::{
     traits::{Digest, OwnedToRef, Verifier},
     x509::{self, Certificate, GeneralName, ObjectIdentifier, OtherName, SubjectAltName},
 };
+use ed25519_dalek::{Signature as Ed25519Signature, VerifyingKey as Ed25519VerifyingKey};
 
 /// Validate an x509 signature is valid for the supplied data
 pub fn verify_signature(
@@ -434,7 +435,7 @@ enum COSEKeyPublic {
     EcdsaP384(EcdsaP384PublicKey),
     EcdsaP521(EcdsaP521PublicKey),
     RsaS256(RS256PublicKey),
-    // Ed25519(),
+    Ed25519(Ed25519VerifyingKey),
     // Ed448(),
 }
 
@@ -490,26 +491,16 @@ impl COSEKey {
                     .map(COSEKeyPublic::RsaS256)
                     .map_err(|_err| WebauthnError::RsaParametersInvalid)
             }
-            COSEKeyType::EC_OKP(_edk) => {
-                // !!!
-                // Today, RustCrypto doesn't directly support ed25519 or ed448. As a result
-                // I'm opting to skip these.
-                //
-                // We don't actually *advertise* support for either of these directly in our
-                // default algorithm offerings, so the impact of this should be minimal.
-                /*
-                match &edk.curve {
-                    EDDSACurve::ED25519 => {
+            COSEKeyType::EC_OKP(edk) => match &edk.curve {
+                EDDSACurve::ED25519 => {
+                    let x = edk.x.as_slice();
 
-                    }
-                    EDDSACurve::ED448 => {
-                    }
+                    Ed25519VerifyingKey::try_from(x)
+                        .map(COSEKeyPublic::Ed25519)
+                        .map_err(|_err| WebauthnError::COSEKeyEDDSAXInvalid)
                 }
-
-                let xref = edk.x.as_ref();
-                */
-                Err(WebauthnError::SshPublicKeyEDUnsupported)
-            }
+                EDDSACurve::ED448 => Err(WebauthnError::COSEKeyEDUnsupported),
+            },
         }
     }
 
@@ -551,6 +542,11 @@ impl COSEKey {
                     .map_err(|_err| WebauthnError::SignatureInvalid)?;
                 let verifier = RS256VerifyingKey::new(pub_key);
                 Ok(verifier.verify(verification_data, &signature).is_ok())
+            }
+            COSEKeyPublic::Ed25519(pub_key) => {
+                let signature = Ed25519Signature::try_from(signature)
+                    .map_err(|_err| WebauthnError::SignatureInvalid)?;
+                Ok(pub_key.verify(verification_data, &signature).is_ok())
             }
         }
     }
@@ -679,7 +675,6 @@ mod tests {
         }
     }
 
-    /*
     #[test]
     fn cbor_ed25519() {
         let hex_data = hex!(
@@ -704,6 +699,7 @@ mod tests {
         }
     }
 
+    /*
     #[test]
     fn cbor_ed448() {
         let hex_data = hex!(

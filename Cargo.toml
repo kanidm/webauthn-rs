@@ -83,6 +83,7 @@ clap = { version = "^4.5", features = ["derive", "env"] }
 
 crypto-glue = "^0.2.3"
 compact_jwt = "0.6.0"
+ed25519-dalek = "^3.0.0"
 futures = "^0.3.25"
 hex = "0.4.3"
 http = "^0.2.9"
