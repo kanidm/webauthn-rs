@@ -1,0 +1,22 @@
+[package]
+name = "integration-tests"
+version.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+edition.workspace = true
+repository.workspace = true
+homepage.workspace = true
+license.workspace = true
+publish = false
+
+[dev-dependencies]
+# TODO: remove assert_matches when our MSRV >= 1.95
+assert_matches = "1.5.0"
+crypto-glue.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+url.workspace = true
+uuid.workspace = true
+webauthn-authenticator-rs = { workspace = true, features = ["softtoken"] }
+webauthn-rs = { workspace = true, features = ["danger-user-presence-only-security-keys"] }
+webauthn-rs-core.workspace = true

@@ -852,20 +852,7 @@ impl Webauthn {
             AttestationConveyancePreference::None
         };
 
-        let cred_protect = if self.user_presence_only_security_keys {
-            None
-        } else {
-            Some(CredProtect {
-                // We want the device to strictly enforce its UV state.
-                credential_protection_policy: CredentialProtectionPolicy::UserVerificationRequired,
-                // If set to true, causes many authenticators to shit the bed. Since this type doesn't
-                // have the same strict rules about attestation, then we just use this opportunistically.
-                enforce_credential_protection_policy: Some(false),
-            })
-        };
-
         let extensions = Some(RequestRegistrationExtensions {
-            cred_protect,
             cred_props: Some(true),
             ..Default::default()
         });
